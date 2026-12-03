@@ -58,6 +58,23 @@ that route's outbound door).
 | `nearest` | Shortest A* distance to the forklift |
 | `weighted` | Lowest slack + 5 x travel; pallets that can no longer make it are skipped |
 
+## Windows executable
+
+`packaging\build_exe.ps1` builds `dist\dockflow.exe`, a single 9 MB file that runs without Python:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
+```
+
+| Command | Does |
+| --- | --- |
+| `dockflow.exe` (or double-click) | One Normal shift, then waits for Enter |
+| `dockflow.exe --headless --seed 3 --difficulty rush_hour` | Same options as `python -m dockflow` |
+| `dockflow.exe experiment --config experiments\quick.json` | Same options as the experiment runner |
+
+The exe leaves scipy out; Hungarian assignment then uses the project's own implementation, which the
+tests show reaches the same optimum.
+
 ## Test
 
 ```bash
