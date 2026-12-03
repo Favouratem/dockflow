@@ -1,0 +1,8 @@
+# Runtime dependencies (pinned). The simulation core itself needs only the standard library.
+pygame-ce==2.5.8
+scipy==1.18.1
+
+# Development
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
