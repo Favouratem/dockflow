@@ -49,6 +49,21 @@ def test_staging_area_remove_frees_slot():
         staging.remove(pallet)
 
 
+def test_staging_uses_free_slot_nearest_the_door():
+    staging = StagingArea([(0, 5), (5, 5), (9, 5)])
+    assert staging.add(Pallet(1, route=0), now_s=0, near=(9, 0)) == (9, 5)
+    assert staging.add(Pallet(2, route=0), now_s=0, near=(9, 0)) == (5, 5)
+
+
+def test_forklift_handling_time_delays_completion():
+    forklift = Forklift(0, (0, 0))
+    forklift.assign(Pallet(1, route=0), [(0, 0), (1, 0)], handling_s=2)
+    assert not forklift.advance()  # moved, handling still to do
+    assert not forklift.advance()
+    assert forklift.advance()
+    assert forklift.position == (1, 0) and forklift.cells_travelled == 1
+
+
 def test_door_holds_one_truck():
     door = DockDoor(0, DoorType.INBOUND, (0, 0))
     door.dock(InboundTruck(0, 0, [Pallet(1, 0)]))

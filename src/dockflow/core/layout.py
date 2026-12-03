@@ -61,15 +61,29 @@ class StagingArea:
     def __len__(self) -> int:
         return sum(slot is not None for slot in self._slots)
 
-    def add(self, pallet: Pallet, now_s: int) -> Cell:
-        """Put a pallet in the first free slot and return that slot's cell."""
-        for index, slot in enumerate(self._slots):
-            if slot is None:
-                self._slots[index] = pallet
-                pallet.status = PalletStatus.STAGED
-                pallet.staged_since_s = now_s
-                return self.cells[index]
-        raise ValueError(f"staging area is full ({self.capacity} slots)")
+    def add(self, pallet: Pallet, now_s: int, near: Cell | None = None) -> Cell:
+        """Put a pallet in a free slot and return that slot's cell.
+
+        With near (the inbound door), the free slot closest to it is used, so pallets are staged
+        in front of the door they came through; otherwise the first free slot.
+        """
+        free = [i for i, slot in enumerate(self._slots) if slot is None]
+        if not free:
+            raise ValueError(f"staging area is full ({self.capacity} slots)")
+        if near is None:
+            index = free[0]
+        else:
+            nx, ny = near
+
+            def distance(i: int) -> tuple[int, int]:
+                x, y = self.cells[i]
+                return abs(x - nx) + abs(y - ny), i
+
+            index = min(free, key=distance)
+        self._slots[index] = pallet
+        pallet.status = PalletStatus.STAGED
+        pallet.staged_since_s = now_s
+        return self.cells[index]
 
     def remove(self, pallet: Pallet) -> None:
         for index, slot in enumerate(self._slots):

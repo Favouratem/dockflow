@@ -1,0 +1,8 @@
+{
+  "door_strategies": ["fcfs", "greedy", "hungarian"],
+  "dispatch_rules": ["fifo", "edd", "nearest", "weighted"],
+  "difficulties": ["easy", "normal", "rush_hour"],
+  "seeds": 30,
+  "out_dir": "output/full",
+  "detailed_logs": true
+}

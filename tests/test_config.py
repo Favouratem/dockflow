@@ -24,6 +24,11 @@ def test_presets_differ_in_arrivals_forklifts_and_slack():
     assert easy.departure_interval_s > normal.departure_interval_s > rush.departure_interval_s
 
 
+def test_negative_handling_time_raises():
+    with pytest.raises(ValueError, match="handling_time_s"):
+        ScenarioConfig(handling_time_s=-1)
+
+
 def test_config_is_frozen():
     with pytest.raises(AttributeError):
         ScenarioConfig().forklifts = 9

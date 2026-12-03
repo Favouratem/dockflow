@@ -27,10 +27,11 @@ class ScenarioConfig:
     outbound_doors: int = 4
     forklifts: int = 3
     staging_slots: int = 24
-    mean_interarrival_s: float = 900.0
+    mean_interarrival_s: float = 360.0
     min_pallets_per_truck: int = 6
     max_pallets_per_truck: int = 14
     unload_time_s: int = 30
+    handling_time_s: int = 15
     departure_interval_s: int = 3600
     departure_stagger_s: int = 600
     snapshot_interval_s: int = 60
@@ -58,6 +59,8 @@ class ScenarioConfig:
                 "max_pallets_per_truck must be >= min_pallets_per_truck, got "
                 f"{self.max_pallets_per_truck} < {self.min_pallets_per_truck}"
             )
+        if self.handling_time_s < 0:
+            raise ValueError(f"handling_time_s must be >= 0, got {self.handling_time_s}")
         if self.departure_stagger_s < 0:
             raise ValueError(f"departure_stagger_s must be >= 0, got {self.departure_stagger_s}")
         if self.inbound_doors > 10 or self.outbound_doors > 10:
@@ -73,7 +76,7 @@ class ScenarioConfig:
         """Return the configuration for a difficulty level."""
         base = cls(seed=seed)
         if difficulty is Difficulty.EASY:
-            return replace(base, mean_interarrival_s=1200.0, forklifts=4, departure_interval_s=4500)
+            return replace(base, mean_interarrival_s=540.0, forklifts=4, departure_interval_s=4500)
         if difficulty is Difficulty.RUSH_HOUR:
-            return replace(base, mean_interarrival_s=600.0, forklifts=2, departure_interval_s=2700)
+            return replace(base, mean_interarrival_s=270.0, forklifts=2, departure_interval_s=2700)
         return base

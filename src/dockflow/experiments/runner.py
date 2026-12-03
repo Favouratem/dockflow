@@ -1,59 +1,165 @@
-"""Headless experiment runner: one CSV row of KPIs per seeded run.
+"""Headless experiment runner: a full-factorial design of seeded runs, one CSV row per run.
 
-M1 runs FCFS + FIFO for every difficulty; the full factorial with all strategies arrives in M2.
+    python -m dockflow.experiments.runner --config experiments/full.json
 
-    python -m dockflow.experiments.runner --seeds 5 --out output/runs.csv
+The config file lists door strategies, dispatch rules, difficulties and the number of seeds.
+Every strategy combination uses the same seeds (common random numbers), so comparisons are paired.
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
+import json
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from itertools import product
 from pathlib import Path
+from typing import Any
 
 from dockflow import __version__
 from dockflow.config import Difficulty, ScenarioConfig
 from dockflow.core.simulation import Simulation
+from dockflow.persistence.logger import (
+    CsvEventLogger,
+    EventLogger,
+    NullLogger,
+    append_run,
+    write_timeseries,
+)
+from dockflow.strategies.dispatch import DISPATCH_RULES
+from dockflow.strategies.door_assignment import DOOR_STRATEGIES
 
 
-def run_one(difficulty: Difficulty, seed: int) -> dict[str, object]:
-    """Run one shift and return its CSV row."""
-    sim = Simulation(ScenarioConfig.preset(difficulty, seed=seed))
+@dataclass(frozen=True)
+class ExperimentConfig:
+    door_strategies: list[str] = field(default_factory=lambda: list(DOOR_STRATEGIES))
+    dispatch_rules: list[str] = field(default_factory=lambda: list(DISPATCH_RULES))
+    difficulties: list[str] = field(default_factory=lambda: [d.value for d in Difficulty])
+    seeds: int = 30
+    out_dir: str = "output"
+    detailed_logs: bool = True
+
+    def __post_init__(self) -> None:
+        for name in self.door_strategies:
+            if name not in DOOR_STRATEGIES:
+                raise ValueError(f"unknown door strategy {name!r}; use {sorted(DOOR_STRATEGIES)}")
+        for name in self.dispatch_rules:
+            if name not in DISPATCH_RULES:
+                raise ValueError(f"unknown dispatch rule {name!r}; use {sorted(DISPATCH_RULES)}")
+        for name in self.difficulties:
+            Difficulty(name)  # raises ValueError for an unknown level
+        if self.seeds <= 0:
+            raise ValueError(f"seeds must be positive, got {self.seeds}")
+
+    @classmethod
+    def load(cls, path: Path) -> ExperimentConfig:
+        with path.open(encoding="utf-8") as handle:
+            data = json.load(handle)
+        unknown = set(data) - set(cls.__dataclass_fields__)
+        if unknown:
+            raise ValueError(f"unknown keys in {path}: {sorted(unknown)}")
+        return cls(**data)
+
+    def runs(self) -> list[tuple[str, str, str, int]]:
+        return list(
+            product(
+                self.difficulties,
+                self.door_strategies,
+                self.dispatch_rules,
+                range(1, self.seeds + 1),
+            )
+        )
+
+
+def run_one(
+    difficulty: str, door: str, rule: str, seed: int, out_dir: Path | None = None
+) -> dict[str, Any]:
+    """Run one shift and return its runs.csv row; with out_dir, also write events + time series."""
+    run_id = f"{difficulty}-{door}-{rule}-s{seed}"
+    logger: EventLogger = (
+        CsvEventLogger(out_dir / "events" / f"events_{run_id}.csv") if out_dir else NullLogger()
+    )
     started = time.perf_counter()
-    kpis = sim.run()
+    try:
+        sim = Simulation(
+            ScenarioConfig.preset(Difficulty(difficulty), seed=seed),
+            door_strategy=DOOR_STRATEGIES[door](),
+            dispatch_rule=DISPATCH_RULES[rule](),
+            logger=logger,
+        )
+        kpis = sim.run()
+    finally:
+        logger.close()
+    if out_dir:
+        write_timeseries(out_dir / "timeseries" / f"timeseries_{run_id}.csv", sim.kpi.snapshots)
+    conserved = kpis["pallets_unloaded"] == (
+        kpis["pallets_loaded"] + kpis["pallets_missed"] + kpis["pallets_still_staged"]
+    )
+    if not conserved:
+        raise RuntimeError(f"pallet conservation violated in {run_id}: {kpis}")
     return {
-        "run_id": f"{difficulty.value}-{sim.door_strategy.name}-{sim.dispatch_rule.name}-{seed}",
+        "run_id": run_id,
         "seed": seed,
-        "difficulty": difficulty.value,
-        "door_strategy": sim.door_strategy.name,
-        "dispatch_rule": sim.dispatch_rule.name,
+        "difficulty": difficulty,
+        "door_strategy": door,
+        "dispatch_rule": rule,
         **kpis,
         "runtime_s": round(time.perf_counter() - started, 3),
         "version": __version__,
     }
 
 
+def run_experiment(config: ExperimentConfig, workers: int = 1) -> Path:
+    """Run every combination and append each finished run to <out_dir>/runs.csv."""
+    out_dir = Path(config.out_dir)
+    runs_csv = out_dir / "runs.csv"
+    if runs_csv.exists():
+        runs_csv.unlink()  # a fresh experiment starts a fresh file
+    detail_dir = out_dir if config.detailed_logs else None
+    jobs = config.runs()
+    if workers <= 1:
+        for i, job in enumerate(jobs, 1):
+            append_run(runs_csv, run_one(*job, detail_dir))
+            _progress(i, len(jobs))
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(run_one, *job, detail_dir) for job in jobs]
+            for i, future in enumerate(futures, 1):
+                append_run(runs_csv, future.result())
+                _progress(i, len(jobs))
+    return runs_csv
+
+
+def _progress(done: int, total: int) -> None:
+    if done == total or done % 20 == 0:
+        print(f"{done}/{total} runs done", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run seeded DockFlow shifts headless.")
-    parser.add_argument("--seeds", type=int, default=3, help="number of seeds per difficulty")
-    parser.add_argument("--out", type=Path, default=None, help="CSV file (default: stdout)")
+    parser = argparse.ArgumentParser(description="Run a DockFlow experiment headless.")
+    parser.add_argument("--config", type=Path, help="experiment JSON (default: full design)")
+    parser.add_argument("--seeds", type=int, help="override the number of seeds")
+    parser.add_argument("--out", type=Path, help="override the output folder")
+    parser.add_argument("--workers", type=int, default=1, help="parallel processes")
     args = parser.parse_args(argv)
 
-    rows = [run_one(d, seed) for d in Difficulty for seed in range(1, args.seeds + 1)]
+    config = ExperimentConfig.load(args.config) if args.config else ExperimentConfig()
+    overrides: dict[str, Any] = {}
+    if args.seeds:
+        overrides["seeds"] = args.seeds
     if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        handle = args.out.open("w", newline="", encoding="utf-8")
-    else:
-        handle = sys.stdout
+        overrides["out_dir"] = str(args.out)
+    if overrides:
+        config = ExperimentConfig(**{**config.__dict__, **overrides})
+
     try:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    finally:
-        if handle is not sys.stdout:
-            handle.close()
+        runs_csv = run_experiment(config, workers=args.workers)
+    except KeyboardInterrupt:
+        print("Interrupted: runs.csv holds every run that finished.", file=sys.stderr)
+        return 130
+    print(f"Wrote {runs_csv}", file=sys.stderr)
     return 0
 
 
