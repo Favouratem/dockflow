@@ -1,4 +1,4 @@
-"""Entry point: python -m dockflow [--headless] [--seed N] [--difficulty LEVEL]."""
+"""Entry point: python -m dockflow (game) or python -m dockflow --headless [--seed N] ..."""
 
 from __future__ import annotations
 
@@ -19,8 +19,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.headless:
-        print("The interactive Pygame mode arrives in milestone M3. Use --headless for now.")
-        return 1
+        try:
+            from dockflow.ui.app import main as game_main
+        except ImportError:
+            print("The game needs pygame-ce: pip install pygame-ce. Use --headless meanwhile.")
+            return 1
+        return game_main()
 
     config = ScenarioConfig.preset(Difficulty(args.difficulty), seed=args.seed)
     results = Simulation(config).run()

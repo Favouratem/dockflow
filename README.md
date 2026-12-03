@@ -10,7 +10,7 @@ The same simulation core runs in two modes:
 | Mode | For | Status |
 | --- | --- | --- |
 | Experiment mode (headless command line) | Analysts comparing strategies over seeded runs | **M2: all strategies, CSV logging, full factorial** |
-| Interactive mode (Pygame) | Students playing supervisor | Planned for M3 |
+| Interactive mode (Pygame) | Students playing supervisor | **M3: playable** |
 
 ## Setup
 
@@ -26,6 +26,9 @@ pip install -e .
 ## Run
 
 ```bash
+# The game
+python -m dockflow
+
 # One headless 8-hour shift, printing the KPIs
 python -m dockflow --headless --seed 1
 
@@ -39,6 +42,26 @@ python -m dockflow.experiments.runner --config experiments/full.json --workers 6
 The full experiment takes about 70 seconds with 6 workers and writes about 76 MB to `output/full/`:
 `runs.csv` (one row per run), `events/events_<run_id>.csv` and `timeseries/timeseries_<run_id>.csv`.
 On Windows, keep the project in a short folder path (Windows limits paths to 260 characters).
+
+### Playing the game
+
+Pick a difficulty, who controls the doors (you, or one of the strategies) and the forklift rule,
+then start the shift. With manual doors, click a waiting truck in the yard and then a free
+**IN** door. Pallets are coloured by destination route; forklifts carry them to the outbound
+truck of that route before its countdown runs out.
+
+| Key | Action |
+| --- | --- |
+| P / Space | Pause and resume (the game also pauses when the window loses focus) |
+| 1 / 2 / 3 | Speed 1x / 2x / 4x (one shift takes 4 / 2 / 1 minutes) |
+| D | Next forklift dispatching rule |
+| A | Switch between manual and automatic door assignment |
+| R | Restart the shift |
+| Esc | Back to the menu (quits from the menu) |
+
+Settings (sound, volume, start speed, player name) and the top-10 high scores are kept in
+`%APPDATA%\DockFlow` on Windows or `~/.dockflow` elsewhere, with an event log of each game in
+`logs/`. A missing or corrupt file there falls back to defaults.
 
 ### Strategies
 
@@ -60,7 +83,7 @@ that route's outbound door).
 
 ## Windows executable
 
-`packaging\build_exe.ps1` builds `dist\dockflow.exe`, a single 9 MB file that runs without Python:
+`packaging\build_exe.ps1` builds `dist\dockflow.exe`, a single 16 MB file that runs without Python:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
@@ -68,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 
 | Command | Does |
 | --- | --- |
-| `dockflow.exe` (or double-click) | One Normal shift, then waits for Enter |
+| `dockflow.exe` (or double-click) | Starts the game |
 | `dockflow.exe --headless --seed 3 --difficulty rush_hour` | Same options as `python -m dockflow` |
 | `dockflow.exe experiment --config experiments\quick.json` | Same options as the experiment runner |
 
@@ -97,10 +120,14 @@ src/dockflow/
     kpi.py               KpiTracker
     simulation.py        Simulation facade with step()
   strategies/            Door assignment and dispatch rules (Strategy pattern)
-  persistence/           CSV event, time-series and run logging
+  persistence/           CSV logging, settings.json, highscores.json
   experiments/runner.py  Headless factorial runner
 experiments/             Experiment designs (full.json, quick.json)
-  ui/                    Pygame interface (M3)
+  assets.py              AssetManager: images and sounds with fallbacks
+  paths.py               Asset and user-data folders
+  ui/                    Pygame interface: app loop, renderer, widgets
+    states/              Menu, Playing, Paused, Results, Settings (State pattern)
+tools/make_assets.py     Generates our own images and sounds
 tests/                   pytest suite
 docs/                    User stories, technical documentation, test protocol, reflection
 analysis/                Evaluation notebook (M4)

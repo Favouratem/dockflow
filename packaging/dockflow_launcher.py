@@ -1,6 +1,6 @@
-"""Entry point for the stand-alone dockflow.exe (built with PyInstaller, see packaging/build_exe.ps1).
+"""Entry point for the stand-alone dockflow.exe (PyInstaller; see packaging/build_exe.ps1).
 
-    dockflow.exe                          run one Normal shift and wait for Enter (double-click)
+    dockflow.exe                          start the game (double-click)
     dockflow.exe --headless --seed 3      same options as `python -m dockflow`
     dockflow.exe experiment --config experiments/quick.json
                                           same options as `python -m dockflow.experiments.runner`
@@ -18,12 +18,8 @@ from dockflow.experiments.runner import main as runner_main
 def run(argv: list[str]) -> int:
     if argv and argv[0] == "experiment":
         return runner_main(argv[1:])
-    if not argv:  # started by double-click: show one shift and keep the window open
-        print("DockFlow - one Normal shift, FCFS door assignment + FIFO dispatching\n")
-        code = cli_main(["--headless"])
-        print("\nRun `dockflow.exe --help` or `dockflow.exe experiment --help` for options.")
-        input("Press Enter to close...")
-        return code
+    if not argv:  # started by double-click: open the game window
+        return cli_main([])
     return cli_main(argv)
 
 

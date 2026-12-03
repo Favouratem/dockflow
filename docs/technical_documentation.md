@@ -60,4 +60,30 @@ hour, and with one waiting truck both make the same choice.
 
 ## 3. User interface (member C)
 
+`ui/app.py` runs the 60 fps loop: it reads pygame events, passes them to the current state,
+then calls the state's `update()` and `draw()`. States follow the State pattern
+(`ui/states/base.py`):
+
+| State | Does | Leaves to |
+| --- | --- | --- |
+| Menu | Difficulty, door control (manual / fcfs / greedy / hungarian), forklift rule | Playing, Results (high scores), Settings, quit |
+| Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
+| Paused | Draws the frozen shift under a veil; runs zero steps | Playing, Menu |
+| Results | KPIs, high-score rank, top-10 table | Menu |
+| Settings | Sound, volume, start speed, player name; saved on leaving | Menu |
+
+The player's door choice goes through `Simulation.request_dock()`, applied at the start of the
+next step, so the core stays free of Pygame. Sound cues reuse the logging interface: a
+`TeeLogger` sends every event both to the CSV log and to an in-memory logger the Playing state
+drains each frame.
+
+**Special cases from the feedback**
+
+| Case | Handling |
+| --- | --- |
+| Pause and resume | Paused state calls no `step()`; the simulation clock is separate from the wall clock. Losing window focus pauses too. |
+| Missing or corrupt assets | `AssetManager` catches `FileNotFoundError`, `OSError` and `pygame.error`, logs a warning and returns a coloured placeholder or a silent sound; a mixer failure turns audio off. |
+| Repeated restarts | Restart builds a new `Simulation` from the config; no global state. The font cache is cleared on every `pygame.init()` and `pygame.quit()`. |
+| Termination | Window close, Esc on the menu and Ctrl+C all go through `App.shutdown()`: it closes the game's event log, saves settings and calls `pygame.quit()`; it is safe to call twice. |
+
 ## 4. Data and evaluation (member D)

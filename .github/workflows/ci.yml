@@ -16,8 +16,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev tools and scipy
-        run: pip install pytest pytest-cov ruff scipy
+        run: pip install pytest pytest-cov ruff scipy pygame-ce
       - name: Lint
         run: ruff check .
       - name: Test
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: pytest --cov --cov-report=term-missing
