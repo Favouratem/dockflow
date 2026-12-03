@@ -20,6 +20,7 @@ from typing import Any
 
 from dockflow import __version__
 from dockflow.config import Difficulty, ScenarioConfig
+from dockflow.core.layout import TerminalLayout
 from dockflow.core.simulation import Simulation
 from dockflow.persistence.logger import (
     CsvEventLogger,
@@ -40,6 +41,7 @@ class ExperimentConfig:
     seeds: int = 30
     out_dir: str = "output"
     detailed_logs: bool = True
+    layout: str | None = None  # terminal layout JSON; None = the generated default
 
     def __post_init__(self) -> None:
         for name in self.door_strategies:
@@ -74,7 +76,12 @@ class ExperimentConfig:
 
 
 def run_one(
-    difficulty: str, door: str, rule: str, seed: int, out_dir: Path | None = None
+    difficulty: str,
+    door: str,
+    rule: str,
+    seed: int,
+    out_dir: Path | None = None,
+    layout_path: str | None = None,
 ) -> dict[str, Any]:
     """Run one shift and return its runs.csv row; with out_dir, also write events + time series."""
     run_id = f"{difficulty}-{door}-{rule}-s{seed}"
@@ -88,6 +95,7 @@ def run_one(
             door_strategy=DOOR_STRATEGIES[door](),
             dispatch_rule=DISPATCH_RULES[rule](),
             logger=logger,
+            layout=TerminalLayout.from_json(Path(layout_path)) if layout_path else None,
         )
         kpis = sim.run()
     finally:
@@ -105,6 +113,7 @@ def run_one(
         "difficulty": difficulty,
         "door_strategy": door,
         "dispatch_rule": rule,
+        "layout": Path(layout_path).stem if layout_path else "default",
         **kpis,
         "runtime_s": round(time.perf_counter() - started, 3),
         "version": __version__,
@@ -121,11 +130,11 @@ def run_experiment(config: ExperimentConfig, workers: int = 1) -> Path:
     jobs = config.runs()
     if workers <= 1:
         for i, job in enumerate(jobs, 1):
-            append_run(runs_csv, run_one(*job, detail_dir))
+            append_run(runs_csv, run_one(*job, detail_dir, config.layout))
             _progress(i, len(jobs))
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_one, *job, detail_dir) for job in jobs]
+            futures = [pool.submit(run_one, *job, detail_dir, config.layout) for job in jobs]
             for i, future in enumerate(futures, 1):
                 append_run(runs_csv, future.result())
                 _progress(i, len(jobs))

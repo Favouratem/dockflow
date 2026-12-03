@@ -1,8 +1,139 @@
 # Technical documentation
 
-Drafted alongside the code; each owner writes their chapter when their package is finished.
+Drafted alongside the code; each owner revises their chapter for the final submission.
+
+## 0. Overview
+
+```mermaid
+flowchart LR
+    subgraph game["Interactive mode"]
+        UI["ui/ app + states + renderer"]
+        AS["assets.py"]
+    end
+    subgraph headless["Experiment mode"]
+        RUN["experiments/runner.py"]
+    end
+    CORE["core/ Simulation.step()"]
+    STRAT["strategies/ door assignment + dispatch"]
+    PF["pathfinding.py A*"]
+    LOG["persistence/ CSV, settings, high scores"]
+    CSV[("runs.csv, events, time series")]
+    NB["analysis/evaluation.ipynb + evaluation.py"]
+    UI --> CORE
+    UI --> AS
+    UI --> LOG
+    RUN --> CORE
+    CORE --> STRAT
+    CORE --> PF
+    CORE --> LOG
+    RUN --> CSV
+    LOG --> CSV
+    CSV --> NB
+```
+
+The game and the runner drive the same `Simulation`; only the core talks to the strategies and
+the logger; the analysis reads nothing but CSV files. `core/` and `strategies/` never import
+Pygame (checked by `tests/test_architecture.py`).
 
 ## 1. Architecture (member A)
+
+### Class diagram
+
+```mermaid
+classDiagram
+    direction LR
+    class Simulation {
+        +ScenarioConfig config
+        +int now
+        +bool auto_doors
+        +step()
+        +run() dict
+        +request_dock(truck, door) bool
+        +results() dict
+        +door_cost(truck, door) float
+        +distance(a, b) int
+    }
+    class Truck {
+        <<abstract>>
+        +int id
+        +list~Pallet~ pallets
+    }
+    class InboundTruck {
+        +int arrival_s
+        +take_pallet() Pallet
+    }
+    class OutboundTruck {
+        +int route
+        +int deadline_s
+        +load(pallet, now)
+    }
+    class Pallet {
+        +int id
+        +int route
+        +PalletStatus status
+        +int due_s
+    }
+    class DockDoor {
+        +DoorType type
+        +Cell position
+        +dock(truck)
+        +undock() Truck
+    }
+    class Forklift {
+        +ForkliftState state
+        +assign(pallet, path)
+        +pick_up(pallet, path)
+        +drop() Pallet
+        +advance() bool
+    }
+    class TerminalLayout {
+        +walkable grid
+        +from_json(path)$
+        +validate()
+    }
+    class StagingArea {
+        +add(pallet, now, near) Cell
+        +remove(pallet)
+    }
+    class DoorAssignmentStrategy {
+        <<abstract>>
+        +assign(waiting, free_doors, ctx)
+    }
+    class DispatchRule {
+        <<abstract>>
+        +select(forklift, candidates, ctx)
+    }
+    class EventLogger {
+        +log(time, event, ids)
+        +close()
+    }
+    Truck <|-- InboundTruck
+    Truck <|-- OutboundTruck
+    Truck o-- Pallet
+    DockDoor o-- Truck
+    Forklift o-- Pallet
+    Simulation *-- TerminalLayout
+    Simulation *-- StagingArea
+    Simulation *-- DockDoor
+    Simulation *-- Forklift
+    Simulation *-- ArrivalGenerator
+    Simulation *-- KpiTracker
+    Simulation --> DoorAssignmentStrategy
+    Simulation --> DispatchRule
+    Simulation --> EventLogger
+    DoorAssignmentStrategy <|-- FcfsAssignment
+    DoorAssignmentStrategy <|-- GreedyAssignment
+    DoorAssignmentStrategy <|-- HungarianAssignment
+    DispatchRule <|-- FifoRule
+    DispatchRule <|-- EarliestDueDateRule
+    DispatchRule <|-- NearestRule
+    DispatchRule <|-- WeightedScoreRule
+    EventLogger <|-- NullLogger
+    EventLogger <|-- CsvEventLogger
+    EventLogger <|-- TeeLogger
+```
+
+The UI states (`GameState` and its five subclasses) are described in section 3.
 
 `Simulation.step()` advances one simulated second and is shared by the interactive game and the
 headless runner. Order inside a step: arrivals → door assignment → unloading → dispatching →
@@ -15,10 +146,16 @@ M1 modelling decisions:
   carried is marked missed and removed. A new outbound truck for the route docks at once.
 - Forklifts move one grid cell per step and may share a cell (no collision model).
 - Picking up and dropping off a pallet each take `handling_time_s` (15 s).
+- Layouts: `TerminalLayout(doors_in, doors_out, slots)` generates the default plan;
+  `TerminalLayout.from_json` loads a plan drawn as text rows (`#` wall, `.` floor, `I` / `O`
+  inbound / outbound door, `S` staging slot, `F` forklift start). Loading checks that every door,
+  slot and start cell is reachable. Two layouts ship in `data/layouts/` (`default`,
+  `split_hall`, which adds a wall across the hall with three gaps).
 - An unloaded pallet goes to the free staging slot nearest its inbound door. This is what
   makes the door choice matter: the door decides where the pallet waits, and so how far a
   forklift drives it to its outbound door.
-- On-time rate = loaded pallets ÷ unloaded pallets.
+- On-time rate = loaded pallets ÷ unloaded pallets. (The evaluation shows this flatters rules that
+  unload less; see docs/evaluation.md.)
 
 ## 2. Algorithms (member B)
 
@@ -45,18 +182,7 @@ force on random rectangular matrices.
 (score = 1 x slack + 5 x travel cells; slack = due - now - travel - 2 x handling; negative-slack
 pallets skipped).
 
-### First results (full factorial, 1,080 runs, means)
-
-| Difficulty | Travel m: FCFS / Greedy / Hungarian | Missed: FIFO / EDD / Nearest / Weighted |
-| --- | --- | --- |
-| Easy | 28,578 / 26,022 / 26,022 | 6.4 / 5.4 / 6.1 / 5.4 |
-| Normal | 41,748 / 38,997 / 38,993 | 24.1 / 13.2 / 22.7 / 13.3 |
-| Rush hour | 47,013 / 45,836 / 45,818 | 141.7 / 26.4 / 137.0 / 26.2 |
-
-H1 (Hungarian reduces travel vs FCFS) and H2 (EDD reduces missed pallets vs FIFO under rush
-hour) both look supported; the Wilcoxon tests follow in the analysis notebook (M4). Hungarian
-differs from Greedy in only 89 of 360 paired runs, because trucks rarely queue except in rush
-hour, and with one waiting truck both make the same choice.
+The measured effect of each strategy is in [evaluation.md](evaluation.md).
 
 ## 3. User interface (member C)
 
@@ -87,3 +213,21 @@ drains each frame.
 | Termination | Window close, Esc on the menu and Ctrl+C all go through `App.shutdown()`: it closes the game's event log, saves settings and calls `pygame.quit()`; it is safe to call twice. |
 
 ## 4. Data and evaluation (member D)
+
+| Output | Written by | One row per | Columns |
+| --- | --- | --- | --- |
+| `runs.csv` | `append_run` | run | run_id, seed, difficulty, door_strategy, dispatch_rule, layout, all KPIs, runtime_s, version |
+| `events/events_<run_id>.csv` | `CsvEventLogger` | state change | sim_time_s, event, truck_id, pallet_id, door_id, forklift_id |
+| `timeseries/timeseries_<run_id>.csv` | `write_timeseries` | simulated minute | trucks_in_yard, pallets_in_staging, busy_forklifts, doors_occupied |
+| `settings.json`, `highscores.json` | `SettingsStore`, `HighScoreTable` | file | see `persistence/` |
+
+KPIs (`core/kpi.py`): on-time rate, missed pallets, average and 95th-percentile truck dwell
+(nearest-rank), average yard wait, forklift utilisation, travel (cells × 2 m), throughput, and
+score = 10 × loaded − 25 × missed − 0.1 × metres.
+
+The runner checks pallet conservation after every run and appends each finished row at once, so
+an interrupted experiment leaves only complete rows. `evaluation.py` (`load_runs`, `mean_ci`,
+`summary`, `paired_test`) is unit-tested; the notebook only calls it and draws.
+
+**Performance.** One 8-hour shift (28,800 steps) takes 0.33 s on average (maximum 1.7 s), thanks
+to the A* path cache; the 1,080-run experiment takes about one minute on 6 processes.

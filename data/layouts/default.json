@@ -1,0 +1,29 @@
+{
+  "name": "default",
+  "key": {
+    "#": "wall",
+    ".": "floor",
+    "I": "inbound door (numbered left to right)",
+    "O": "outbound door (numbered left to right; door n serves route n)",
+    "S": "staging slot",
+    "F": "forklift start cell"
+  },
+  "rows": [
+    "##I##I##I##I###",
+    "#.............#",
+    "#FFFFFFFFFFFFF#",
+    "#..#..#..#..#.#",
+    "#.............#",
+    "#SSSSSSSSSSSSS#",
+    "#.............#",
+    "#SSSSSSSSSSS..#",
+    "#.............#",
+    "#.............#",
+    "#.............#",
+    "#.............#",
+    "#..#..#..#..#.#",
+    "#.............#",
+    "#.............#",
+    "##O##O##O##O###"
+  ]
+}

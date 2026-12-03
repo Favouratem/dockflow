@@ -2,15 +2,15 @@
 
 Each story becomes one GitHub issue (template: *User story*) and is closed by a reviewed pull request.
 
-| ID | Story | Acceptance criteria | Package |
-| --- | --- | --- | --- |
-| US-01 | As a player, I want to choose a difficulty level (Easy / Normal / Rush hour) so that the challenge fits my experience. | The three presets change arrival rate, number of forklifts and deadline slack. | A, C |
-| US-02 | As a player, I want to click a waiting truck and then a free door to dock it, so that I control door assignment. | Clicked truck docks at the clicked door on the next step. | C |
-| US-03 | As a player, I want to switch the forklift dispatching rule during the shift so that I can see its effect immediately. | Next idle forklift uses the new rule. | B, C |
-| US-04 | As a player, I want to pause, resume and change simulation speed (1×, 2×, 4×) so that I can think before deciding. | Paused state runs zero steps; speeds run 1/2/4× steps per frame. | C |
-| US-05 | As a player, I want a live dashboard showing pallets on time, pallets missed, yard queue and forklift utilisation. | Values match KpiTracker. | C, D |
-| US-06 | As a player, I want a results screen and a saved high-score table at the end of a shift. | Table survives restart; corrupt file falls back to defaults. | C, D |
-| US-07 | As a player, I want my sound and speed settings remembered between sessions. | settings.json round-trips. | C, D |
-| US-08 | As an analyst, I want to run all strategy combinations over 30 seeds from the command line and get one CSV row per run. | 1,080 rows for the full factorial. | D |
-| US-09 | As an analyst, I want a full event log of each run so that I can trace why a pallet was missed. | events_<run_id>.csv with all event types. | D |
-| US-10 | As a developer, I want the program to keep running with placeholder graphics and no sound if an asset file is missing or corrupt. | Missing/corrupt PNG/WAV gives a warning and a placeholder. | C |
+| ID | Story | Acceptance criteria | Package | Done in |
+| --- | --- | --- | --- | --- |
+| US-01 | As a player, I want to choose a difficulty level (Easy / Normal / Rush hour) so that the challenge fits my experience. | The three presets change arrival rate, number of forklifts and deadline slack. | A, C | M2 (presets), M3 (menu) |
+| US-02 | As a player, I want to click a waiting truck and then a free door to dock it, so that I control door assignment. | Clicked truck docks at the clicked door on the next step. | C | M3 |
+| US-03 | As a player, I want to switch the forklift dispatching rule during the shift so that I can see its effect immediately. | Next idle forklift uses the new rule. | B, C | M3 |
+| US-04 | As a player, I want to pause, resume and change simulation speed (1×, 2×, 4×) so that I can think before deciding. | Paused state runs zero steps; speeds run 1/2/4× steps per frame. | C | M3 |
+| US-05 | As a player, I want a live dashboard showing pallets on time, pallets missed, yard queue and forklift utilisation. | Values match KpiTracker. | C, D | M3 |
+| US-06 | As a player, I want a results screen and a saved high-score table at the end of a shift. | Table survives restart; corrupt file falls back to defaults. | C, D | M3 |
+| US-07 | As a player, I want my sound and speed settings remembered between sessions. | settings.json round-trips. | C, D | M3 |
+| US-08 | As an analyst, I want to run all strategy combinations over 30 seeds from the command line and get one CSV row per run. | 1,080 rows for the full factorial. | D | M2 |
+| US-09 | As an analyst, I want a full event log of each run so that I can trace why a pallet was missed. | events_<run_id>.csv with all event types. | D | M2 |
+| US-10 | As a developer, I want the program to keep running with placeholder graphics and no sound if an asset file is missing or corrupt. | Missing/corrupt PNG/WAV gives a warning and a placeholder. | C | M3 |

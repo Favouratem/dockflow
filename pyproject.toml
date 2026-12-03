@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dockflow"
-version = "0.3.0"
+version = "1.0.0"
 description = "DockFlow - a cross-docking terminal simulator for dock-door assignment and forklift dispatching"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,7 +13,7 @@ dependencies = ["pygame-ce>=2.5"]
 [project.optional-dependencies]
 ui = ["pygame-ce>=2.5"]
 algorithms = ["scipy>=1.11"]
-analysis = ["pandas>=2.0", "matplotlib>=3.7", "notebook>=7.0"]
+analysis = ["pandas>=2.0", "scipy>=1.11", "matplotlib>=3.7", "notebook>=7.0"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5"]
 
 [tool.setuptools.packages.find]
