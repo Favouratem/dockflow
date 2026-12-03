@@ -1,0 +1,177 @@
+"""Domain entities: pallets, trucks, dock doors and forklifts."""
+
+from __future__ import annotations
+
+from abc import ABC
+from dataclasses import dataclass, field
+from enum import Enum, auto
+
+from dockflow.pathfinding import Cell
+
+
+class PalletStatus(Enum):
+    ON_TRUCK = auto()
+    STAGED = auto()
+    CARRIED = auto()
+    LOADED = auto()
+    MISSED = auto()
+
+
+@dataclass(eq=False)
+class Pallet:
+    """One pallet and the moments it passes through the terminal."""
+
+    id: int
+    route: int
+    status: PalletStatus = PalletStatus.ON_TRUCK
+    due_s: int | None = None
+    unloaded_s: int | None = None
+    staged_since_s: int | None = None
+    picked_s: int | None = None
+    loaded_s: int | None = None
+    claimed_by: int | None = None
+
+
+class Truck(ABC):  # noqa: B024 - abstract by design, no abstract method needed yet
+    """Common data of inbound and outbound trucks."""
+
+    def __init__(self, truck_id: int, pallets: list[Pallet] | None = None) -> None:
+        self.id = truck_id
+        self.pallets: list[Pallet] = list(pallets or [])
+        self.door: DockDoor | None = None
+
+
+class InboundTruck(Truck):
+    """Arrives with pallets and is unloaded one pallet at a time."""
+
+    def __init__(self, truck_id: int, arrival_s: int, pallets: list[Pallet]) -> None:
+        super().__init__(truck_id, pallets)
+        self.arrival_s = arrival_s
+        self.docked_s: int | None = None
+        self.empty_s: int | None = None
+        self.unload_timer = 0
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.pallets
+
+    def take_pallet(self) -> Pallet:
+        """Remove and return the next pallet to unload."""
+        if not self.pallets:
+            raise ValueError(f"inbound truck {self.id} is already empty")
+        return self.pallets.pop(0)
+
+
+class OutboundTruck(Truck):
+    """Serves one route and departs at a fixed deadline."""
+
+    def __init__(self, truck_id: int, route: int, deadline_s: int) -> None:
+        super().__init__(truck_id)
+        self.route = route
+        self.deadline_s = deadline_s
+
+    def load(self, pallet: Pallet, now_s: int) -> None:
+        """Load a pallet for this truck's route."""
+        if pallet.route != self.route:
+            raise ValueError(
+                f"pallet {pallet.id} is for route {pallet.route}, "
+                f"truck {self.id} serves {self.route}"
+            )
+        pallet.status = PalletStatus.LOADED
+        pallet.loaded_s = now_s
+        self.pallets.append(pallet)
+
+
+class DoorType(Enum):
+    INBOUND = auto()
+    OUTBOUND = auto()
+
+
+@dataclass(eq=False)
+class DockDoor:
+    """A dock door at a fixed grid position, occupied by at most one truck."""
+
+    id: int
+    type: DoorType
+    position: Cell
+    truck: Truck | None = None
+    busy_s: int = 0
+
+    @property
+    def is_free(self) -> bool:
+        return self.truck is None
+
+    def dock(self, truck: Truck) -> None:
+        if self.truck is not None:
+            raise ValueError(f"door {self.id} is already occupied by truck {self.truck.id}")
+        self.truck = truck
+        truck.door = self
+
+    def undock(self) -> Truck:
+        if self.truck is None:
+            raise ValueError(f"door {self.id} has no truck")
+        truck, self.truck = self.truck, None
+        truck.door = None
+        return truck
+
+
+class ForkliftState(Enum):
+    IDLE = auto()
+    TO_PICKUP = auto()
+    TO_DROP = auto()
+
+
+@dataclass(eq=False)
+class Forklift:
+    """Carries one pallet at a time: idle -> to pickup -> to drop -> idle."""
+
+    id: int
+    position: Cell
+    state: ForkliftState = ForkliftState.IDLE
+    path: list[Cell] = field(default_factory=list)
+    target: Pallet | None = None
+    carried: Pallet | None = None
+    cells_travelled: int = 0
+    busy_s: int = 0
+
+    def assign(self, pallet: Pallet, path: list[Cell]) -> None:
+        """Send an idle forklift to fetch a staged pallet along path (current cell first)."""
+        if self.state is not ForkliftState.IDLE:
+            raise ValueError(f"forklift {self.id} is not idle")
+        pallet.claimed_by = self.id
+        self.target = pallet
+        self.path = path[1:]
+        self.state = ForkliftState.TO_PICKUP
+
+    def pick_up(self, pallet: Pallet, path_to_drop: list[Cell], now_s: int) -> None:
+        if self.carried is not None:
+            raise ValueError(f"forklift {self.id} already carries pallet {self.carried.id}")
+        pallet.status = PalletStatus.CARRIED
+        pallet.picked_s = now_s
+        self.carried = pallet
+        self.target = None
+        self.path = path_to_drop[1:]
+        self.state = ForkliftState.TO_DROP
+
+    def drop(self) -> Pallet:
+        if self.carried is None:
+            raise ValueError(f"forklift {self.id} carries nothing")
+        pallet, self.carried = self.carried, None
+        self.reset()
+        return pallet
+
+    def reset(self) -> None:
+        """Abandon the current task and become idle."""
+        if self.target is not None:
+            self.target.claimed_by = None
+        self.target = None
+        self.carried = None
+        self.path = []
+        self.state = ForkliftState.IDLE
+
+    def advance(self) -> bool:
+        """Move one cell along the path. Returns True when the path is finished."""
+        if self.path:
+            self.position = self.path.pop(0)
+            self.cells_travelled += 1
+        return not self.path
