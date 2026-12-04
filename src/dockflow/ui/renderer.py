@@ -1,4 +1,4 @@
-"""Draws the terminal, the yard and the dashboard, and maps mouse clicks to trucks and doors."""
+"""Draws the terminal, the yard and the dashboard, and maps mouse clicks to what was clicked."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import pygame
 
 from dockflow.assets import AssetManager
-from dockflow.core.entities import DockDoor, InboundTruck, OutboundTruck
+from dockflow.core.entities import DockDoor, Forklift, InboundTruck, OutboundTruck
 from dockflow.core.simulation import Simulation
 from dockflow.pathfinding import Cell
 from dockflow.ui import theme
@@ -29,6 +29,7 @@ class HudInfo:
     difficulty: str
     selected: InboundTruck | None = None
     message: str = ""
+    selected_forklift: Forklift | None = None
 
 
 class Renderer:
@@ -62,15 +63,27 @@ class Renderer:
         return (YARD_RECT.bottom - YARD_RECT.y - 70) // (CARD_H + 6)
 
     def hit_test(self, pos: tuple[int, int]) -> tuple[str, object] | None:
-        """('truck', InboundTruck) for a yard card, ('door', DockDoor) for an inbound door."""
+        """What is under the mouse.
+
+        ('truck', InboundTruck) for a yard card, ('forklift', Forklift), ('door', DockDoor) for
+        an inbound door and ('outbound', DockDoor) for an outbound door or its truck.
+        """
         for i, truck in enumerate(self.sim.yard[: self.visible_cards()]):
             if self.yard_card(i).collidepoint(pos):
                 return "truck", truck
+        for forklift in self.sim.forklifts:
+            if self.cell_rect(forklift.position).inflate(6, 6).collidepoint(pos):
+                return "forklift", forklift
         for door in self.sim.inbound_doors:
             if self.inbound_slot(door).collidepoint(pos) or self.cell_rect(
                 door.position
             ).collidepoint(pos):
                 return "door", door
+        for door in self.sim.outbound_doors:
+            if self.outbound_slot(door).collidepoint(pos) or self.cell_rect(
+                door.position
+            ).collidepoint(pos):
+                return "outbound", door
         return None
 
     # ------------------------------------------------------------------ drawing
@@ -81,7 +94,7 @@ class Renderer:
         self._floor(surface)
         self._staging(surface)
         self._doors_and_trucks(surface, hud)
-        self._forklifts(surface)
+        self._forklifts(surface, hud)
         self._yard(surface, hud)
         self._dashboard(surface, hud)
 
@@ -167,6 +180,8 @@ class Renderer:
             pygame.draw.rect(
                 surface, colour, (slot.x + 4, slot.y, slot.width - 8, 6), border_radius=3
             )
+            if hud.selected_forklift is not None:
+                pygame.draw.rect(surface, (255, pulse, 60), slot, 3, border_radius=6)
             truck = door.truck
             if isinstance(truck, OutboundTruck):
                 left = truck.deadline_s - self.sim.now
@@ -182,9 +197,10 @@ class Renderer:
                     "midtop",
                 )
 
-    def _forklifts(self, surface: pygame.Surface) -> None:
+    def _forklifts(self, surface: pygame.Surface, hud: HudInfo) -> None:
         image = self.assets.image("forklift", (30, 30), theme.ACCENT)
         for forklift in self.sim.forklifts:
+            route = self.sim.forklift_routes.get(forklift.id)
             for cell in forklift.path[::3]:
                 pygame.draw.circle(surface, (120, 130, 150), self.cell_rect(cell).center, 2)
             rect = self.cell_rect(forklift.position)
@@ -193,6 +209,14 @@ class Renderer:
                 box = pygame.Rect(rect.right - 14, rect.y - 2, 14, 14)
                 pygame.draw.rect(surface, theme.route_colour(forklift.carried.route), box)
                 pygame.draw.rect(surface, theme.TEXT_DARK, box, 1)
+            if route is not None:
+                tag = pygame.Rect(rect.x - 2, rect.bottom - 10, 20, 12)
+                pygame.draw.rect(surface, theme.route_colour(route), tag, border_radius=3)
+                theme.text(
+                    surface, f"R{route + 1}", tag.center, 14, theme.TEXT_DARK, True, "center"
+                )
+            if forklift is hud.selected_forklift:
+                pygame.draw.circle(surface, theme.HIGHLIGHT, rect.center, CELL // 2 + 3, 3)
 
     def _yard(self, surface: pygame.Surface, hud: HudInfo) -> None:
         pygame.draw.rect(surface, theme.PANEL, YARD_RECT, border_radius=10)
@@ -279,8 +303,11 @@ class Renderer:
         y += 36
         help_lines = [
             "Click a truck in the yard, then a free IN door",
+            "Click a forklift, then an outbound truck",
+            "  (click a selected forklift again to free it)",
             "P pause  |  1 / 2 / 3 speed 1x / 2x / 4x",
             "D next forklift rule  |  A manual / auto doors",
+            "F free all forklifts",
             "R restart  |  Esc menu",
         ]
         for line in help_lines:

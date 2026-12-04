@@ -40,6 +40,15 @@ Esc quits. You can also click the arrows and buttons.
 Click a truck in the yard, then a free IN door (free doors pulse). Tip: dock a truck at the IN
 door above the route most of its pallets go to; that is what the greedy strategy does.
 
+### Directing a forklift (any mode)
+
+Click a forklift (it gets a yellow ring and the outbound trucks light up), then click an outbound
+truck. From its next pallet on, that forklift only carries pallets for that truck's route, picked
+among them by the current forklift rule, and waits when there are none. A small route tag (R1–R4)
+on the forklift shows its assignment. Click a selected forklift again to free it, or press F to
+free all of them; free forklifts follow the forklift rule. Use it to send extra forklifts to the
+truck that is about to leave.
+
 ### Keys
 
 | Key | Action |
@@ -48,6 +57,7 @@ door above the route most of its pallets go to; that is what the greedy strategy
 | 1 / 2 / 3 | Speed 1× / 2× / 4× (a shift lasts 4 / 2 / 1 min) |
 | D | Next forklift rule |
 | A | Manual ↔ automatic doors |
+| F | Free all forklifts (back to the forklift rule) |
 | R | Restart the shift |
 | Esc | Back to the menu |
 

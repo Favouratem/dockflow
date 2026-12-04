@@ -51,7 +51,8 @@ On Windows, keep the project in a short folder path (Windows limits paths to 260
 
 Pick a difficulty, who controls the doors (you, or one of the strategies) and the forklift rule,
 then start the shift. With manual doors, click a waiting truck in the yard and then a free
-**IN** door. Pallets are coloured by destination route; forklifts carry them to the outbound
+**IN** door. To direct a forklift, click it and then an outbound truck: it then only carries
+pallets for that truck's route (click it again, or press F, to free it). Pallets are coloured by destination route; forklifts carry them to the outbound
 truck of that route before its countdown runs out.
 
 | Key | Action |
@@ -60,6 +61,7 @@ truck of that route before its countdown runs out.
 | 1 / 2 / 3 | Speed 1x / 2x / 4x (one shift takes 4 / 2 / 1 minutes) |
 | D | Next forklift dispatching rule |
 | A | Switch between manual and automatic door assignment |
+| F | Free all forklifts you assigned to a truck |
 | R | Restart the shift |
 | Esc | Back to the menu (quits from the menu) |
 

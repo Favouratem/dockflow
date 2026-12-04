@@ -71,6 +71,8 @@ class Simulation:
         self._path_cache: dict[tuple[Cell, Cell], list[Cell]] = {}
         self.auto_doors = True  # False: only the player's requests dock trucks
         self._manual_requests: list[tuple[InboundTruck, DockDoor]] = []
+        # Forklift id -> outbound route the player assigned it to; others follow dispatch_rule.
+        self.forklift_routes: dict[int, int] = {}
 
     # ----------------------------------------------------------------- public interface
 
@@ -108,6 +110,23 @@ class Simulation:
         if any(t is truck or d is door for t, d in self._manual_requests):
             return False
         self._manual_requests.append((truck, door))
+        return True
+
+    def assign_forklift(self, forklift: Forklift, route: int | None) -> bool:
+        """Dedicate a forklift to one outbound truck's route, or release it with route=None.
+
+        A dedicated forklift only fetches pallets for that route (chosen among them by the
+        dispatch rule) and waits when there are none. A forklift already on a job finishes it
+        first. Returns False for an unknown forklift or route.
+        """
+        if forklift not in self.forklifts:
+            return False
+        if route is None:
+            self.forklift_routes.pop(forklift.id, None)
+            return True
+        if not 0 <= route < len(self.outbound_doors):
+            return False
+        self.forklift_routes[forklift.id] = route
         return True
 
     def live_kpis(self) -> dict[str, float]:
@@ -244,6 +263,11 @@ class Simulation:
             candidates = self.staging.unclaimed()
             if not candidates:
                 return  # nothing left to claim for the other idle forklifts either
+            route = self.forklift_routes.get(forklift.id)
+            if route is not None:
+                candidates = [p for p in candidates if p.route == route]
+                if not candidates:
+                    continue  # waits for a pallet of its own route
             pallet = self.dispatch_rule.select(forklift, candidates, self)
             if pallet is None:
                 continue  # the rule may reject every pallet for this forklift only

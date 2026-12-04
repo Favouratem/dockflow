@@ -133,6 +133,43 @@ def test_clicking_busy_door_is_refused(app):
     assert "busy" in play.message
 
 
+def test_clicking_forklift_then_outbound_truck_dedicates_it(app):
+    play = playing(app)
+    forklift = play.sim.forklifts[0]
+    door = play.sim.outbound_doors[2]
+    play.handle_event(click(play.renderer.cell_rect(forklift.position).center))
+    assert play.selected_forklift is forklift
+    play.draw(app.screen)  # outbound trucks highlighted, forklift ringed
+    play.handle_event(click(play.renderer.outbound_slot(door).center))
+    assert play.sim.forklift_routes == {forklift.id: 2}
+    assert play.selected_forklift is None and "R3" in play.message
+    play.draw(app.screen)  # route tag on the forklift
+
+
+def test_clicking_selected_forklift_again_frees_it(app):
+    play = playing(app)
+    forklift = play.sim.forklifts[1]
+    play.sim.assign_forklift(forklift, 0)
+    centre = play.renderer.cell_rect(forklift.position).center
+    play.handle_event(click(centre))
+    play.handle_event(click(centre))
+    assert play.sim.forklift_routes == {} and play.selected_forklift is None
+
+
+def test_f_key_frees_all_forklifts(app):
+    play = playing(app)
+    for forklift in play.sim.forklifts:
+        play.sim.assign_forklift(forklift, 1)
+    play.handle_event(key(pygame.K_f))
+    assert play.sim.forklift_routes == {}
+
+
+def test_outbound_click_without_forklift_does_nothing(app):
+    play = playing(app)
+    play.handle_event(click(play.renderer.outbound_slot(play.sim.outbound_doors[0]).center))
+    assert play.sim.forklift_routes == {}
+
+
 def test_keys_change_speed_rule_and_door_mode(app):
     play = playing(app)
     play.handle_event(key(pygame.K_3))
