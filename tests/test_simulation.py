@@ -3,6 +3,8 @@ import pytest
 from dockflow.config import Difficulty, ScenarioConfig
 from dockflow.core.simulation import Simulation
 from dockflow.persistence.logger import MemoryLogger
+from dockflow.strategies.dispatch import DISPATCH_RULES
+from dockflow.strategies.door_assignment import DOOR_STRATEGIES
 
 SHORT = ScenarioConfig(seed=11, shift_seconds=2 * 3600)
 
@@ -80,3 +82,31 @@ def test_restart_gives_identical_initial_state():
             )
         )
     assert all(state == states[0] for state in states)
+
+
+@pytest.mark.parametrize("door", sorted(DOOR_STRATEGIES))
+@pytest.mark.parametrize("rule", sorted(DISPATCH_RULES))
+def test_every_strategy_pair_conserves_pallets(door, rule):
+    config = ScenarioConfig.preset(Difficulty.RUSH_HOUR, seed=4)
+    sim = Simulation(config, DOOR_STRATEGIES[door](), DISPATCH_RULES[rule]())
+    r = sim.run()
+    assert r["pallets_unloaded"] == r["pallets_loaded"] + r["pallets_missed"] + r[
+        "pallets_still_staged"
+    ]
+
+
+def test_switching_dispatch_rule_mid_shift():
+    sim = Simulation(SHORT)
+    for _ in range(1800):
+        sim.step()
+    sim.dispatch_rule = DISPATCH_RULES["edd"]()
+    sim.run()
+    assert sim.finished
+
+
+def test_door_cost_counts_pallets_times_distance():
+    sim = Simulation(SHORT)
+    truck = sim.arrivals.schedule[0]
+    door = sim.inbound_doors[0]
+    expected = sum(sim.distance(door.position, sim.drop_cell(p.route)) for p in truck.pallets)
+    assert sim.door_cost(truck, door) == expected

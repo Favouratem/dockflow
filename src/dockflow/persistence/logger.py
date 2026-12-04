@@ -1,8 +1,10 @@
-"""Event logging. M1 provides the interface and in-memory loggers; CSV output follows in M2."""
+"""Event logging and CSV output for runs, events and time series."""
 
 from __future__ import annotations
 
+import csv
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 
@@ -41,3 +43,64 @@ class MemoryLogger(EventLogger):
 
     def log(self, sim_time_s: int, event: Event, **ids: Any) -> None:
         self.events.append({"sim_time_s": sim_time_s, "event": event.value, **ids})
+
+
+EVENT_COLUMNS = ["sim_time_s", "event", "truck_id", "pallet_id", "door_id", "forklift_id"]
+TIMESERIES_COLUMNS = [
+    "sim_time_s",
+    "trucks_in_yard",
+    "pallets_in_staging",
+    "busy_forklifts",
+    "doors_occupied",
+]
+
+
+class CsvEventLogger(EventLogger):
+    """Writes one row per event to events_<run_id>.csv. Empty cells for ids that do not apply."""
+
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self._handle = path.open("w", newline="", encoding="utf-8")
+        self._writer = csv.DictWriter(self._handle, fieldnames=EVENT_COLUMNS)
+        self._writer.writeheader()
+
+    def log(self, sim_time_s: int, event: Event, **ids: Any) -> None:
+        unknown = set(ids) - set(EVENT_COLUMNS)
+        if unknown:
+            raise ValueError(f"unknown event columns: {sorted(unknown)}")
+        self._writer.writerow({"sim_time_s": sim_time_s, "event": event.value, **ids})
+
+    def close(self) -> None:
+        if not self._handle.closed:
+            self._handle.close()
+
+    def __enter__(self) -> CsvEventLogger:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def write_timeseries(path: Path, snapshots: list[dict[str, int]]) -> None:
+    """Write the per-minute snapshots to timeseries_<run_id>.csv."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=TIMESERIES_COLUMNS)
+        writer.writeheader()
+        writer.writerows(snapshots)
+
+
+def append_run(path: Path, row: dict[str, Any]) -> None:
+    """Append one complete run to runs.csv, writing the header if the file is new.
+
+    Each row is written and flushed in one go, so an interrupted experiment leaves only
+    complete rows behind.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new_file = not path.exists() or path.stat().st_size == 0
+    with path.open("a", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(row))
+        if new_file:
+            writer.writeheader()
+        writer.writerow(row)

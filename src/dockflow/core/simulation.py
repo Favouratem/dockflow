@@ -110,6 +110,29 @@ class Simulation:
             "doors_occupied": sum(not d.is_free for d in self.inbound_doors),
         }
 
+    # ----------------------------------------------------------------- DecisionContext
+
+    @property
+    def handling_time_s(self) -> int:
+        return self.config.handling_time_s
+
+    def distance(self, start: Cell, goal: Cell) -> int:
+        return len(self.path(start, goal)) - 1
+
+    def cell_of(self, pallet: Pallet) -> Cell:
+        return self.staging.cell_of(pallet)
+
+    def drop_cell(self, route: int) -> Cell:
+        return self.outbound_doors[route].position
+
+    def door_cost(self, truck: InboundTruck, door: DockDoor) -> float:
+        counts: dict[int, int] = {}
+        for pallet in truck.pallets:
+            counts[pallet.route] = counts.get(pallet.route, 0) + 1
+        return float(
+            sum(n * self.distance(door.position, self.drop_cell(r)) for r, n in counts.items())
+        )
+
     def path(self, start: Cell, goal: Cell) -> list[Cell]:
         """Cached A* path, start and goal included."""
         key = (start, goal)
@@ -141,7 +164,7 @@ class Simulation:
         free = [d for d in self.inbound_doors if d.is_free]
         if not free or not self.yard:
             return
-        for truck, door in self.door_strategy.assign(list(self.yard), free):
+        for truck, door in self.door_strategy.assign(list(self.yard), free, self):
             if truck not in self.yard or not door.is_free:
                 raise ValueError(f"{self.door_strategy.name} returned an invalid assignment")
             self.yard.remove(truck)
@@ -162,7 +185,7 @@ class Simulation:
                 pallet = truck.take_pallet()
                 pallet.unloaded_s = self.now
                 pallet.due_s = self._outbound_truck(pallet.route).deadline_s
-                self.staging.add(pallet, self.now)
+                self.staging.add(pallet, self.now, near=door.position)
                 self.kpi.unloaded += 1
                 truck.unload_timer = self.config.unload_time_s
                 self.logger.log(
@@ -177,10 +200,17 @@ class Simulation:
         for forklift in self.forklifts:
             if forklift.state is not ForkliftState.IDLE:
                 continue
-            pallet = self.dispatch_rule.select(forklift, self.staging.unclaimed(), self.now)
-            if pallet is None:
+            candidates = self.staging.unclaimed()
+            if not candidates:
                 return  # nothing left to claim for the other idle forklifts either
-            forklift.assign(pallet, self.path(forklift.position, self.staging.cell_of(pallet)))
+            pallet = self.dispatch_rule.select(forklift, candidates, self)
+            if pallet is None:
+                continue  # the rule may reject every pallet for this forklift only
+            forklift.assign(
+                pallet,
+                self.path(forklift.position, self.staging.cell_of(pallet)),
+                self.config.handling_time_s,
+            )
 
     def _move_forklifts(self) -> None:
         for forklift in self.forklifts:
@@ -195,7 +225,12 @@ class Simulation:
                 assert pallet is not None
                 self.staging.remove(pallet)
                 drop_cell = self.outbound_doors[pallet.route].position
-                forklift.pick_up(pallet, self.path(forklift.position, drop_cell), self.now)
+                forklift.pick_up(
+                    pallet,
+                    self.path(forklift.position, drop_cell),
+                    self.now,
+                    self.config.handling_time_s,
+                )
                 self.logger.log(
                     self.now, Event.PICKED, pallet_id=pallet.id, forklift_id=forklift.id
                 )

@@ -9,7 +9,7 @@ The same simulation core runs in two modes:
 
 | Mode | For | Status |
 | --- | --- | --- |
-| Experiment mode (headless command line) | Analysts comparing strategies over seeded runs | **M1: one shift with FCFS + FIFO** |
+| Experiment mode (headless command line) | Analysts comparing strategies over seeded runs | **M2: all strategies, CSV logging, full factorial** |
 | Interactive mode (Pygame) | Students playing supervisor | Planned for M3 |
 
 ## Setup
@@ -29,9 +29,34 @@ pip install -e .
 # One headless 8-hour shift, printing the KPIs
 python -m dockflow --headless --seed 1
 
-# Several seeded runs, one CSV row per run
-python -m dockflow.experiments.runner --seeds 5 --out output/runs.csv
+# Quick check: 12 strategy combinations, Normal, one seed (a few seconds)
+python -m dockflow.experiments.runner --config experiments/quick.json
+
+# Full factorial: 3 door strategies x 4 dispatch rules x 3 difficulties x 30 seeds = 1,080 runs
+python -m dockflow.experiments.runner --config experiments/full.json --workers 6
 ```
+
+The full experiment takes about 70 seconds with 6 workers and writes about 76 MB to `output/full/`:
+`runs.csv` (one row per run), `events/events_<run_id>.csv` and `timeseries/timeseries_<run_id>.csv`.
+On Windows, keep the project in a short folder path (Windows limits paths to 260 characters).
+
+### Strategies
+
+| Door assignment | Idea |
+| --- | --- |
+| `fcfs` | First truck in the queue gets the first free door |
+| `greedy` | In queue order, each truck takes the free door with the lowest cost |
+| `hungarian` | All waiting trucks and free doors matched at once for minimal total cost; long waiters get a bonus |
+
+Cost of truck *t* at door *d* = sum over routes of (pallets for that route) x (A* distance from *d* to
+that route's outbound door).
+
+| Dispatch rule | Next pallet for an idle forklift |
+| --- | --- |
+| `fifo` | Waited longest in staging |
+| `edd` | Earliest outbound departure |
+| `nearest` | Shortest A* distance to the forklift |
+| `weighted` | Lowest slack + 5 x travel; pallets that can no longer make it are skipped |
 
 ## Test
 
@@ -55,8 +80,9 @@ src/dockflow/
     kpi.py               KpiTracker
     simulation.py        Simulation facade with step()
   strategies/            Door assignment and dispatch rules (Strategy pattern)
-  persistence/           Event logging (CSV logging arrives in M2)
-  experiments/runner.py  Headless runner
+  persistence/           CSV event, time-series and run logging
+  experiments/runner.py  Headless factorial runner
+experiments/             Experiment designs (full.json, quick.json)
   ui/                    Pygame interface (M3)
 tests/                   pytest suite
 docs/                    User stories, technical documentation, test protocol, reflection

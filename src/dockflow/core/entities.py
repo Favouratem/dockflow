@@ -133,17 +133,24 @@ class Forklift:
     carried: Pallet | None = None
     cells_travelled: int = 0
     busy_s: int = 0
+    handling_left: int = 0
 
-    def assign(self, pallet: Pallet, path: list[Cell]) -> None:
-        """Send an idle forklift to fetch a staged pallet along path (current cell first)."""
+    def assign(self, pallet: Pallet, path: list[Cell], handling_s: int = 0) -> None:
+        """Send an idle forklift to fetch a staged pallet along path (current cell first).
+
+        handling_s is the time needed at the pallet before the pick-up completes.
+        """
         if self.state is not ForkliftState.IDLE:
             raise ValueError(f"forklift {self.id} is not idle")
         pallet.claimed_by = self.id
         self.target = pallet
         self.path = path[1:]
+        self.handling_left = handling_s
         self.state = ForkliftState.TO_PICKUP
 
-    def pick_up(self, pallet: Pallet, path_to_drop: list[Cell], now_s: int) -> None:
+    def pick_up(
+        self, pallet: Pallet, path_to_drop: list[Cell], now_s: int, handling_s: int = 0
+    ) -> None:
         if self.carried is not None:
             raise ValueError(f"forklift {self.id} already carries pallet {self.carried.id}")
         pallet.status = PalletStatus.CARRIED
@@ -151,6 +158,7 @@ class Forklift:
         self.carried = pallet
         self.target = None
         self.path = path_to_drop[1:]
+        self.handling_left = handling_s
         self.state = ForkliftState.TO_DROP
 
     def drop(self) -> Pallet:
@@ -167,11 +175,19 @@ class Forklift:
         self.target = None
         self.carried = None
         self.path = []
+        self.handling_left = 0
         self.state = ForkliftState.IDLE
 
     def advance(self) -> bool:
-        """Move one cell along the path. Returns True when the path is finished."""
+        """Spend one second: move one cell, or handle the pallet once the path is done.
+
+        Returns True when the path and the handling time are both finished.
+        """
         if self.path:
             self.position = self.path.pop(0)
             self.cells_travelled += 1
-        return not self.path
+            return not self.path and self.handling_left == 0
+        if self.handling_left > 0:
+            self.handling_left -= 1
+            return self.handling_left == 0
+        return True
