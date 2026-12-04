@@ -15,4 +15,6 @@ by a team member is still to be done. Bugs found become GitHub issues linked to 
 | M-07 | High score | Finish a shift at 4x | Read results screen; restart game; open High scores | Score listed with player name and difficulty | | | | |
 | M-09 | Corrupt settings | Write "garbage" into settings.json | Start the game | Starts with default settings, no crash | | | | |
 | M-10 | Forklift to truck | Game running, Normal | Click a forklift, then the R3 outbound truck; watch 2 min at 4x; click the forklift twice; then press F | Ring and highlight on select; "R3" tag; forklift carries only purple (R3) pallets; tag gone after re-click / F | | | | |
+| M-11 | Tutorial | Menu, no high scores yet | Press T; follow all 14 steps; press Tab in a second run | Each step highlights its area; action steps advance only when done; reading steps freeze the clock; results show stars, "not entered in the high scores" | | | | |
+| M-12 | Shift grade | Normal, manual doors | Dock no trucks for the whole shift at 4x | Results: "Shift failed", 0 stars, "Next: 1 star: ..." | | | | |
 | M-08 | Termination | Each state | Close the window | Log files complete, settings saved, process exits | | | | |

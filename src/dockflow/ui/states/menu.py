@@ -31,7 +31,8 @@ class MenuState(GameState):
             Button(button(0), "Start shift", self.start, "Enter"),
             Button(button(1), "High scores", self.scores, "H"),
             Button(button(2), "Settings", self.settings, "S"),
-            Button(button(3), "Quit", self.app.quit, "Esc"),
+            Button(button(3), "Tutorial", self.tutorial, "T"),
+            Button(pygame.Rect(cx - 145, 582, 290, 54), "Quit", self.app.quit, "Esc"),
         ]
         self.focus = 0
 
@@ -44,6 +45,11 @@ class MenuState(GameState):
 
         difficulty, door, rule = (s.value for s in self.selectors)
         self.app.change_state(PlayingState(self.app, difficulty, door, rule, self.choices))
+
+    def tutorial(self) -> None:
+        from dockflow.ui.states.tutorial import TutorialState
+
+        self.app.change_state(TutorialState(self.app, self.choices))
 
     def scores(self) -> None:
         from dockflow.ui.states.results import ResultsState
@@ -62,6 +68,7 @@ class MenuState(GameState):
                 pygame.K_KP_ENTER: self.start,
                 pygame.K_h: self.scores,
                 pygame.K_s: self.settings,
+                pygame.K_t: self.tutorial,
                 pygame.K_ESCAPE: self.app.quit,
             }
             if event.key in keys:
@@ -97,6 +104,7 @@ class MenuState(GameState):
             button.draw(surface)
         best = self.app.highscores.entries[0].score if self.app.highscores.entries else None
         if best is not None:
-            theme.text(
-                surface, f"Best score: {best:.0f}", (cx, 600), 26, theme.TEXT_DIM, anchor="center"
-            )
+            line, colour = f"Best score: {best:.0f}", theme.TEXT_DIM
+        else:
+            line, colour = "New here? Press T for the tutorial", theme.HIGHLIGHT
+        theme.text(surface, line, (cx, 676), 26, colour, anchor="center")

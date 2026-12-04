@@ -286,6 +286,13 @@ class Renderer:
             theme.text(surface, label, (x, y), 26, theme.TEXT_DIM)
             theme.text(surface, value, (DASH_RECT.right - 20, y), 28, colour, True, "topright")
             y += 34
+        grade = self.sim.grade()
+        theme.text(surface, "Grade now", (x, y), 26, theme.TEXT_DIM)
+        theme.stars(surface, (DASH_RECT.right - 72, y + 9), grade.stars, 10)
+        label = grade.title if grade.won else "No star yet"
+        colour = theme.GOOD if grade.won else theme.BAD
+        theme.text(surface, label, (DASH_RECT.right - 90, y), 24, colour, anchor="topright")
+        y += 34
         y += 10
         pygame.draw.line(surface, theme.PANEL_LIGHT, (x, y), (DASH_RECT.right - 20, y), 2)
         y += 14
