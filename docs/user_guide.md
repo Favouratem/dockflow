@@ -7,6 +7,16 @@
 | Windows exe | Double-click `dockflow.exe`. No Python needed. Windows may warn about an unknown publisher: More info → Run anyway. |
 | From source | `pip install -r requirements.txt`, `pip install -e .`, then `python -m dockflow` |
 
+## First time? Play the tutorial
+
+Press **T** in the menu (or click **Tutorial**). A guided Easy shift walks you through every part
+of the game in 14 short steps: the clock and speed, the yard, docking a truck, unloading and
+staging, forklifts, the forklift rule, outbound trucks and deadlines, directing a forklift,
+automatic doors, the dashboard, and how you win. A yellow frame shows where to look; the panel at
+the bottom right says what to do. Steps you only read stop the clock; press Enter or Next to go
+on. Tab skips the rest. After the last step you finish the shift yourself. The tutorial shift is
+graded but does not enter the high scores.
+
 ## The goal
 
 You supervise one 8-hour shift (06:00–14:00) of a cross-dock terminal. Inbound trucks arrive at
@@ -14,6 +24,24 @@ random. Their pallets are unloaded into staging and must reach the outbound truc
 before it leaves. A pallet still in staging when its truck leaves is **missed**.
 
 Score = 10 × pallets on time − 25 × pallets missed − 0.1 × forklift metres.
+
+### Winning: the shift grade
+
+At 14:00 the shift gets 0–3 stars. **You win with at least one star.** Both conditions of a grade
+must hold:
+
+| Grade | On-time rate | Trucks still waiting in the yard at 14:00 |
+| --- | --- | --- |
+| ★★★ Excellent shift | ≥ 98 % | none |
+| ★★ Good shift | ≥ 95 % | ≤ 5 |
+| ★ Shift passed | ≥ 90 % | ≤ 10 |
+| Shift failed | anything less | |
+
+On-time rate = pallets loaded on time ÷ pallets unloaded. Trucks you leave in the yard count
+against you, so you cannot win by not docking them. **Grade now** on the dashboard shows the grade
+if the shift ended at that moment (counting only pallets already loaded or missed). The results
+screen shows your stars and what the next star needs. As a guide: the automatic strategies reach
+2–3 stars on Easy and Normal; on Rush hour FIFO fails and greedy + EDD mostly reaches one star.
 
 ## The menu
 
