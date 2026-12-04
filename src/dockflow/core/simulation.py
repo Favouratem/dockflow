@@ -35,6 +35,7 @@ class Simulation:
         door_strategy: DoorAssignmentStrategy | None = None,
         dispatch_rule: DispatchRule | None = None,
         logger: EventLogger | None = None,
+        layout: TerminalLayout | None = None,
     ) -> None:
         self.config = config
         self.door_strategy = door_strategy or FcfsAssignment()
@@ -42,10 +43,13 @@ class Simulation:
         self.logger = logger or NullLogger()
         self.now = 0
 
-        self.layout = TerminalLayout(
-            config.inbound_doors, config.outbound_doors, config.staging_slots
-        )
-        self.staging = StagingArea(self.layout.staging_cells)
+        if layout is None:
+            layout = TerminalLayout(
+                config.inbound_doors, config.outbound_doors, config.staging_slots
+            )
+        layout.check_fits(config.inbound_doors, config.outbound_doors, config.staging_slots)
+        self.layout = layout
+        self.staging = StagingArea(self.layout.staging_cells[: config.staging_slots])
         self.inbound_doors = [
             DockDoor(i, DoorType.INBOUND, cell)
             for i, cell in enumerate(self.layout.inbound_door_cells)

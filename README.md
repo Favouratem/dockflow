@@ -5,12 +5,16 @@ unloaded, and forklifts move their pallets straight onto outbound trucks before 
 deadlines. The player (or an automatic strategy) is the shift supervisor: they assign trucks to
 dock doors and choose how forklifts prioritise pallets.
 
+**Result:** the forklift dispatching rule decides the service level (earliest-due-date cuts
+missed pallets by 81% at rush hour), while the cost-based door choice saves 2.5–9% forklift
+travel. Details in [docs/evaluation.md](docs/evaluation.md).
+
 The same simulation core runs in two modes:
 
 | Mode | For | Status |
 | --- | --- | --- |
-| Experiment mode (headless command line) | Analysts comparing strategies over seeded runs | **M2: all strategies, CSV logging, full factorial** |
-| Interactive mode (Pygame) | Students playing supervisor | **M3: playable** |
+| Experiment mode (headless command line) | Analysts comparing strategies over seeded runs | Done |
+| Interactive mode (Pygame) | Students playing supervisor | Done |
 
 ## Setup
 
@@ -98,6 +102,32 @@ powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 The exe leaves scipy out; Hungarian assignment then uses the project's own implementation, which the
 tests show reaches the same optimum.
 
+## Analysis
+
+```bash
+pip install -e ".[analysis]"
+jupyter notebook analysis/evaluation.ipynb
+```
+
+The notebook reads `data/results/runs.csv` (the committed 1,080-run experiment) and writes its
+figures to `docs/figures/`. To analyse a fresh experiment, copy its `runs.csv` there first.
+
+Other floor plans: `python -m dockflow --headless --layout data/layouts/split_hall.json`, or a
+`"layout"` key in an experiment JSON. Layouts are drawn as text rows; see
+`docs/technical_documentation.md`.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/user_guide.md](docs/user_guide.md) | How to play and run experiments |
+| [docs/technical_documentation.md](docs/technical_documentation.md) | Architecture, class diagram, algorithms, UI, data |
+| [docs/evaluation.md](docs/evaluation.md) | Experiment, hypotheses, results, trade-offs |
+| [docs/reflection.md](docs/reflection.md) | Limitations and improvements |
+| [docs/user_stories.md](docs/user_stories.md) | Requirements and where they were met |
+| [docs/test_protocol.md](docs/test_protocol.md) | Manual test cases |
+| [docs/submission_checklist.md](docs/submission_checklist.md) | Final review before submission |
+
 ## Test
 
 ```bash
@@ -115,24 +145,28 @@ src/dockflow/
   pathfinding.py         A* (Manhattan heuristic) and a BFS reference
   core/                  Simulation model, no Pygame imports
     entities.py          Pallet, Truck, InboundTruck, OutboundTruck, DockDoor, Forklift
-    layout.py            TerminalLayout grid and StagingArea
+    layout.py            TerminalLayout (generated or from JSON) and StagingArea
     arrivals.py          Seeded ArrivalGenerator
     kpi.py               KpiTracker
     simulation.py        Simulation facade with step()
   strategies/            Door assignment and dispatch rules (Strategy pattern)
   persistence/           CSV logging, settings.json, highscores.json
   experiments/runner.py  Headless factorial runner
-experiments/             Experiment designs (full.json, quick.json)
+  evaluation.py          Statistics for the notebook (CIs, Wilcoxon tests)
   assets.py              AssetManager: images and sounds with fallbacks
   paths.py               Asset and user-data folders
   ui/                    Pygame interface: app loop, renderer, widgets
     states/              Menu, Playing, Paused, Results, Settings (State pattern)
-tools/make_assets.py     Generates our own images and sounds
 tests/                   pytest suite
-docs/                    User stories, technical documentation, test protocol, reflection
-analysis/                Evaluation notebook (M4)
-assets/                  Images and sounds, sources in ASSET_SOURCES.md
-data/example_output/     Example CSV output
+experiments/             Experiment designs (full.json, quick.json)
+analysis/                Evaluation notebook
+data/results/            Full experiment results used by the notebook
+data/layouts/            Terminal layouts as JSON (default, split_hall)
+data/example_output/     Example CSV output of a short experiment
+docs/                    Guides, technical documentation, evaluation, figures
+assets/                  Own images and sounds, sources in ASSET_SOURCES.md
+tools/make_assets.py     Generates the images and sounds
+packaging/               Windows exe build
 ```
 
 Rule: `core/` and `strategies/` never import Pygame. The UI depends on the core, never the other

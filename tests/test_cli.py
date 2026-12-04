@@ -80,3 +80,13 @@ def test_unknown_config_key_raises(tmp_path):
     path.write_text(json.dumps({"seed": 3}))
     with pytest.raises(ValueError, match="unknown keys"):
         ExperimentConfig.load(path)
+
+
+def test_cli_and_runner_accept_a_layout(tmp_path, capsys):
+    from dockflow.paths import asset_dir
+
+    layout = asset_dir().parent / "data" / "layouts" / "split_hall.json"
+    assert cli_main(["--headless", "--layout", str(layout)]) == 0
+    assert "travel_m" in capsys.readouterr().out
+    row = run_one("easy", "fcfs", "fifo", seed=1, layout_path=str(layout))
+    assert row["layout"] == "split_hall"
