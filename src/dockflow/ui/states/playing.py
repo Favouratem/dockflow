@@ -8,7 +8,7 @@ from datetime import datetime
 import pygame
 
 from dockflow.config import Difficulty, ScenarioConfig
-from dockflow.core.entities import DockDoor, InboundTruck
+from dockflow.core.entities import DockDoor, Forklift, InboundTruck
 from dockflow.core.simulation import Simulation
 from dockflow.persistence.logger import (
     CsvEventLogger,
@@ -66,6 +66,7 @@ class PlayingState(GameState):
         self.renderer = Renderer(self.sim, app.assets)
         self.speed = app.settings.speed
         self.selected: InboundTruck | None = None
+        self.selected_forklift: Forklift | None = None
         self.message = "Click a waiting truck, then a free IN door" if door == MANUAL else ""
         self._closed = False
 
@@ -93,6 +94,7 @@ class PlayingState(GameState):
             difficulty=self.difficulty,
             selected=self.selected,
             message=self.message,
+            selected_forklift=self.selected_forklift,
         )
 
     def restart(self) -> None:
@@ -133,12 +135,12 @@ class PlayingState(GameState):
     def click(self, pos: tuple[int, int]) -> None:
         hit = self.renderer.hit_test(pos)
         if hit is None:
-            self.selected = None
+            self.selected = self.selected_forklift = None
             return
         kind, obj = hit
         if kind == "truck":
             assert isinstance(obj, InboundTruck)
-            self.selected = obj
+            self.selected, self.selected_forklift = obj, None
             self.message = f"Truck {obj.id + 1} selected: click a free IN door"
         elif kind == "door" and self.selected is not None:
             assert isinstance(obj, DockDoor)
@@ -147,6 +149,32 @@ class PlayingState(GameState):
                 self.selected = None
             else:
                 self.message = f"IN {obj.id + 1} is busy"
+        elif kind == "forklift":
+            assert isinstance(obj, Forklift)
+            self.click_forklift(obj)
+        elif kind == "outbound" and self.selected_forklift is not None:
+            assert isinstance(obj, DockDoor)
+            forklift = self.selected_forklift
+            self.sim.assign_forklift(forklift, obj.id)
+            self.message = f"Forklift {forklift.id + 1} now serves route R{obj.id + 1}"
+            self.selected_forklift = None
+
+    def click_forklift(self, forklift: Forklift) -> None:
+        """First click selects a forklift; clicking it again returns it to the forklift rule."""
+        self.selected = None
+        if forklift is self.selected_forklift:
+            self.sim.assign_forklift(forklift, None)
+            self.selected_forklift = None
+            self.message = f"Forklift {forklift.id + 1} follows the rule again"
+            return
+        self.selected_forklift = forklift
+        self.message = f"Forklift {forklift.id + 1} selected: click an outbound truck"
+
+    def release_forklifts(self) -> None:
+        for forklift in self.sim.forklifts:
+            self.sim.assign_forklift(forklift, None)
+        self.selected_forklift = None
+        self.message = "All forklifts follow the rule again"
 
     # ------------------------------------------------------------------ GameState
 
@@ -165,6 +193,8 @@ class PlayingState(GameState):
                 self.cycle_rule()
             elif event.key == pygame.K_a:
                 self.toggle_doors()
+            elif event.key == pygame.K_f:
+                self.release_forklifts()
             elif event.key == pygame.K_r:
                 self.restart()
             elif event.key == pygame.K_ESCAPE:

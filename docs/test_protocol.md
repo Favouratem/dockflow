@@ -14,4 +14,5 @@ by a team member is still to be done. Bugs found become GitHub issues linked to 
 | M-05 | Settings persist | Settings screen | Turn sound off, set 2x, name "Test", quit, restart game | Settings kept; game starts at 2x with no sound | | | | |
 | M-07 | High score | Finish a shift at 4x | Read results screen; restart game; open High scores | Score listed with player name and difficulty | | | | |
 | M-09 | Corrupt settings | Write "garbage" into settings.json | Start the game | Starts with default settings, no crash | | | | |
+| M-10 | Forklift to truck | Game running, Normal | Click a forklift, then the R3 outbound truck; watch 2 min at 4x; click the forklift twice; then press F | Ring and highlight on select; "R3" tag; forklift carries only purple (R3) pallets; tag gone after re-click / F | | | | |
 | M-08 | Termination | Each state | Close the window | Log files complete, settings saved, process exits | | | | |

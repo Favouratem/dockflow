@@ -193,7 +193,7 @@ then calls the state's `update()` and `draw()`. States follow the State pattern
 | State | Does | Leaves to |
 | --- | --- | --- |
 | Menu | Difficulty, door control (manual / fcfs / greedy / hungarian), forklift rule | Playing, Results (high scores), Settings, quit |
-| Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
+| Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks and assign forklifts to outbound trucks; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
 | Paused | Draws the frozen shift under a veil; runs zero steps | Playing, Menu |
 | Results | KPIs, high-score rank, top-10 table | Menu |
 | Settings | Sound, volume, start speed, player name; saved on leaving | Menu |
