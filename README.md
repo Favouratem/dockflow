@@ -49,6 +49,11 @@ On Windows, keep the project in a short folder path (Windows limits paths to 260
 
 ### Playing the game
 
+New players: press **T** in the menu for the tutorial, a guided shift through every system of
+the game. You win a shift with at least one star (on-time rate ≥ 90 % and at most 10 trucks left
+in the yard at 14:00; three stars need ≥ 98 % and an empty yard). See
+[docs/user_guide.md](docs/user_guide.md).
+
 Pick a difficulty, who controls the doors (you, or one of the strategies) and the forklift rule,
 then start the shift. With manual doors, click a waiting truck in the yard and then a free
 **IN** door. To direct a forklift, click it and then an outbound truck: it then only carries

@@ -193,7 +193,8 @@ then calls the state's `update()` and `draw()`. States follow the State pattern
 | State | Does | Leaves to |
 | --- | --- | --- |
 | Menu | Difficulty, door control (manual / fcfs / greedy / hungarian), forklift rule | Playing, Results (high scores), Settings, quit |
-| Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks and assign forklifts to outbound trucks; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
+| Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks and assign forklifts to outbound trucks; shows the live grade; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
+| Tutorial | A PlayingState (Easy, manual doors, FIFO, seed 7) with 14 `Step`s on top: each highlights an area and waits for Enter or for its `done` check; reading steps do not step the simulation. Results are graded but not recorded | Paused, Results, Menu |
 | Paused | Draws the frozen shift under a veil; runs zero steps | Playing, Menu |
 | Results | KPIs, high-score rank, top-10 table | Menu |
 | Settings | Sound, volume, start speed, player name; saved on leaving | Menu |
@@ -231,3 +232,12 @@ an interrupted experiment leaves only complete rows. `evaluation.py` (`load_runs
 
 **Performance.** One 8-hour shift (28,800 steps) takes 0.33 s on average (maximum 1.7 s), thanks
 to the A* path cache; the 1,080-run experiment takes about one minute on 6 processes.
+
+## Shift grade
+
+`core/grading.py` turns the end of a shift into 0–3 stars from two values: the on-time rate and the
+number of trucks still in the yard (`GRADE_RULES`: 98 %/0, 95 %/5, 90 %/10). The yard condition
+closes a loophole: undocked trucks never unload, so they would not lower the on-time rate.
+`Simulation.grade()` uses the official on-time rate once the shift is over and, during the shift,
+only pallets already decided (loaded or missed). The thresholds were set from the 1,080-run
+experiment so that automatic play earns 2–3 stars on Easy and Normal and Rush hour stays hard.

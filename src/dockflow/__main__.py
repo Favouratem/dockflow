@@ -31,10 +31,13 @@ def main(argv: list[str] | None = None) -> int:
 
     config = ScenarioConfig.preset(Difficulty(args.difficulty), seed=args.seed)
     layout = TerminalLayout.from_json(args.layout) if args.layout else None
-    results = Simulation(config, layout=layout).run()
+    sim = Simulation(config, layout=layout)
+    results = sim.run()
     width = max(len(name) for name in results)
     for name, value in results.items():
         print(f"{name:<{width}}  {value}")
+    grade = sim.grade()
+    print(f"{'grade':<{width}}  {grade.star_text} {grade.title}")
     return 0
 
 

@@ -67,6 +67,29 @@ def text(
     return rect
 
 
+def stars(
+    surface: pygame.Surface, pos: tuple[int, int], filled: int, size: int = 12, total: int = 3
+) -> pygame.Rect:
+    """Draw total stars left to right from pos (centre of the first); filled ones in ACCENT."""
+    import math
+
+    x, y = pos
+    rect = pygame.Rect(x - size, y - size, 0, 2 * size)
+    for i in range(total):
+        cx = x + i * int(size * 2.3)
+        points = []
+        for k in range(10):
+            radius = size if k % 2 == 0 else size * 0.45
+            angle = -math.pi / 2 + k * math.pi / 5
+            points.append((cx + radius * math.cos(angle), y + radius * math.sin(angle)))
+        if i < filled:
+            pygame.draw.polygon(surface, ACCENT, points)
+        else:
+            pygame.draw.polygon(surface, TEXT_DIM, points, 2)
+        rect.width = cx + size - rect.x
+    return rect
+
+
 def clock_label(sim_seconds: int) -> str:
     """Simulated time as a wall-clock time on a shift that starts at 06:00."""
     minutes = sim_seconds // 60

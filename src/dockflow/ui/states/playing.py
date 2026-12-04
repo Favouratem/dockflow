@@ -67,6 +67,7 @@ class PlayingState(GameState):
         self.speed = app.settings.speed
         self.selected: InboundTruck | None = None
         self.selected_forklift: Forklift | None = None
+        self.record_score = True  # the tutorial does not enter the high-score table
         self.message = "Click a waiting truck, then a free IN door" if door == MANUAL else ""
         self._closed = False
 
@@ -210,9 +211,17 @@ class PlayingState(GameState):
             from dockflow.ui.states.results import ResultsState
 
             results = self.sim.results()
+            grade = self.sim.grade()
             self.on_exit()
             self.app.change_state(
-                ResultsState(self.app, results, self.difficulty, self.menu_choices)
+                ResultsState(
+                    self.app,
+                    results,
+                    self.difficulty,
+                    self.menu_choices,
+                    grade=grade,
+                    record=self.record_score,
+                )
             )
 
     def _play_cues(self) -> None:

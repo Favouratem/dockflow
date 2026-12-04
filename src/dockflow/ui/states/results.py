@@ -6,6 +6,7 @@ from datetime import date
 
 import pygame
 
+from dockflow.core.grading import Grade, next_goal
 from dockflow.persistence.highscores import HighScore
 from dockflow.ui import theme
 from dockflow.ui.states.base import GameState
@@ -31,12 +32,16 @@ class ResultsState(GameState):
         results: dict[str, float] | None,
         difficulty: str = "",
         menu_choices: tuple[int, int, int] = (1, 0, 0),
+        grade: Grade | None = None,
+        record: bool = True,
     ) -> None:
         super().__init__(app)
         self.results = results
         self.menu_choices = menu_choices
+        self.grade = grade
+        self.record = record
         self.rank: int | None = None
-        if results is not None:
+        if results is not None and record:
             entry = HighScore(
                 name=app.settings.player_name,
                 score=float(results["score"]),
@@ -90,17 +95,30 @@ class ResultsState(GameState):
         theme.text(surface, "Shift complete", (area.x + 24, area.y + 20), 44, theme.ACCENT, True)
         score = self.results["score"]
         theme.text(surface, f"Score {score:.0f}", (area.x + 24, area.y + 72), 56, bold=True)
-        if self.rank is not None:
+        if not self.record:
+            note, colour = "Tutorial shift: not entered in the high scores", theme.TEXT_DIM
+        elif self.rank is not None:
             note, colour = f"New high score: #{self.rank + 1}", theme.GOOD
         else:
             note, colour = "Not in the top 10 this time", theme.TEXT_DIM
         theme.text(surface, note, (area.x + 24, area.y + 128), 28, colour)
-        y = area.y + 180
+        y = area.y + 172
+        if self.grade is not None:
+            theme.stars(surface, (area.x + 44, y + 18), self.grade.stars, 18)
+            colour = theme.GOOD if self.grade.won else theme.BAD
+            verdict = "Victory! " if self.grade.won else ""
+            theme.text(surface, verdict + self.grade.title, (area.x + 172, y + 4), 34, colour, True)
+            goal = next_goal(self.grade)
+            if goal:
+                theme.text(surface, f"Next: {goal}", (area.x + 24, y + 44), 22, theme.TEXT_DIM)
+            y += 76
+        else:
+            y += 8
         for key, label, fmt in _LABELS:
             theme.text(surface, label, (area.x + 24, y), 28, theme.TEXT_DIM)
             value = fmt.format(self.results[key])
             theme.text(surface, value, (area.right - 24, y), 28, bold=True, anchor="topright")
-            y += 42
+            y += 40
 
     def _draw_table(self, surface: pygame.Surface, area: pygame.Rect) -> None:
         pygame.draw.rect(surface, theme.PANEL, area, border_radius=12)

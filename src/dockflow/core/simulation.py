@@ -18,6 +18,7 @@ from dockflow.core.entities import (
     Pallet,
     PalletStatus,
 )
+from dockflow.core.grading import Grade, shift_grade
 from dockflow.core.kpi import KpiTracker
 from dockflow.core.layout import StagingArea, TerminalLayout
 from dockflow.pathfinding import Cell, astar
@@ -142,6 +143,20 @@ class Simulation:
             "utilisation_pct": 100.0 * k.forklift_busy_s / (self.config.forklifts * elapsed),
             "score": 10 * k.loaded - 25 * k.missed - 0.1 * travel_m,
         }
+
+    def grade(self) -> Grade:
+        """The shift's grade: final once the shift is over, else the grade if it ended now.
+
+        During the shift only decided pallets (loaded or missed) count, so pallets still on
+        their way do not look like failures. At the end the official on-time rate is used.
+        """
+        k = self.kpi
+        if self.finished:
+            rate = 100.0 * k.loaded / k.unloaded if k.unloaded else 0.0
+        else:
+            decided = k.loaded + k.missed
+            rate = 100.0 * k.loaded / decided if decided else 100.0
+        return shift_grade(rate, len(self.yard))
 
     def results(self) -> dict[str, float]:
         self.kpi.cells_travelled = sum(f.cells_travelled for f in self.forklifts)
