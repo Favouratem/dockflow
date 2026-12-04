@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from dockflow.core.entities import Pallet, PalletStatus
-from dockflow.pathfinding import Cell
+from dockflow.pathfinding import Cell, bfs
 
 _HEIGHT = 16
 _STAGING_ROWS = (5, 7, 9, 11)
@@ -12,8 +15,18 @@ _STAGING_ROWS = (5, 7, 9, 11)
 class TerminalLayout:
     """A rectangular grid: inbound doors in the top wall, outbound doors in the bottom wall.
 
-    The generated layout is the M1 default; loading layouts from JSON follows in M2.
+    TerminalLayout(doors_in, doors_out, slots) generates the default floor plan;
+    TerminalLayout.from_json(path) loads one drawn as text rows (see ROW_KEY).
     """
+
+    ROW_KEY = {
+        "#": "wall",
+        ".": "floor",
+        "I": "inbound door (numbered left to right)",
+        "O": "outbound door (numbered left to right; door n serves route n)",
+        "S": "staging slot",
+        "F": "forklift start cell",
+    }
 
     def __init__(self, inbound_doors: int, outbound_doors: int, staging_slots: int) -> None:
         doors = max(inbound_doors, outbound_doors)
@@ -35,6 +48,94 @@ class TerminalLayout:
                 self.walkable[y][3 + 3 * i] = False
         self.staging_cells: list[Cell] = self._staging_positions(staging_slots)
         self.forklift_home_cells: list[Cell] = [(1 + i, 2) for i in range(self.width - 2)]
+
+    # ------------------------------------------------------------------ text form
+
+    @classmethod
+    def from_rows(cls, rows: list[str]) -> TerminalLayout:
+        """Build a layout from equal-length text rows using ROW_KEY's characters."""
+        if not rows or any(len(r) != len(rows[0]) for r in rows):
+            raise ValueError("layout rows must be non-empty and all the same length")
+        unknown = {ch for row in rows for ch in row} - set(cls.ROW_KEY)
+        if unknown:
+            raise ValueError(f"unknown layout characters: {sorted(unknown)}")
+        layout = cls.__new__(cls)
+        layout.width, layout.height = len(rows[0]), len(rows)
+        layout.walkable = [[ch != "#" for ch in row] for row in rows]
+
+        def cells(char: str) -> list[Cell]:
+            found = [(x, y) for y, row in enumerate(rows) for x, ch in enumerate(row) if ch == char]
+            return sorted(found)  # left to right, then top to bottom
+
+        layout.inbound_door_cells = cells("I")
+        layout.outbound_door_cells = cells("O")
+        layout.staging_cells = sorted(cells("S"), key=lambda c: (c[1], c[0]))
+        layout.forklift_home_cells = sorted(cells("F"), key=lambda c: (c[1], c[0]))
+        layout.validate()
+        return layout
+
+    def to_rows(self) -> list[str]:
+        marks = {}
+        for char, group in (
+            ("I", self.inbound_door_cells),
+            ("O", self.outbound_door_cells),
+            ("S", self.staging_cells),
+            ("F", self.forklift_home_cells),
+        ):
+            for cell in group:
+                marks.setdefault(cell, char)
+        return [
+            "".join(
+                marks.get((x, y), "." if self.walkable[y][x] else "#") for x in range(self.width)
+            )
+            for y in range(self.height)
+        ]
+
+    @classmethod
+    def from_json(cls, path: Path) -> TerminalLayout:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or "rows" not in data:
+            raise ValueError(f"{path}: expected an object with a 'rows' list")
+        return cls.from_rows(list(data["rows"]))
+
+    def to_json(self, path: Path, name: str = "custom") -> None:
+        payload = {"name": name, "key": self.ROW_KEY, "rows": self.to_rows()}
+        Path(path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    def validate(self) -> None:
+        """Every door, staging slot and forklift start must be reachable from each other."""
+        if not self.inbound_door_cells or not self.outbound_door_cells:
+            raise ValueError("a layout needs at least one inbound and one outbound door")
+        if not self.staging_cells:
+            raise ValueError("a layout needs at least one staging slot")
+        if not self.forklift_home_cells:
+            raise ValueError("a layout needs at least one forklift start cell (F)")
+        start = self.inbound_door_cells[0]
+        for cell in (
+            self.inbound_door_cells
+            + self.outbound_door_cells
+            + self.staging_cells
+            + self.forklift_home_cells
+        ):
+            if bfs(self.walkable, start, cell) is None:
+                raise ValueError(f"cell {cell} cannot be reached from inbound door 1")
+
+    def check_fits(self, inbound_doors: int, outbound_doors: int, staging_slots: int) -> None:
+        """Raise ValueError if the scenario needs more than this layout offers."""
+        if len(self.inbound_door_cells) != inbound_doors:
+            raise ValueError(
+                f"layout has {len(self.inbound_door_cells)} inbound doors, config wants "
+                f"{inbound_doors}"
+            )
+        if len(self.outbound_door_cells) != outbound_doors:
+            raise ValueError(
+                f"layout has {len(self.outbound_door_cells)} outbound doors, config wants "
+                f"{outbound_doors}"
+            )
+        if len(self.staging_cells) < staging_slots:
+            raise ValueError(
+                f"layout has {len(self.staging_cells)} staging slots, config wants {staging_slots}"
+            )
 
     def _staging_positions(self, count: int) -> list[Cell]:
         cells = [(x, y) for y in _STAGING_ROWS for x in range(1, self.width - 1)]

@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev tools and scipy
-        run: pip install pytest pytest-cov ruff scipy pygame-ce
+        run: pip install pytest pytest-cov ruff scipy pygame-ce pandas
       - name: Lint
         run: ruff check .
       - name: Test
