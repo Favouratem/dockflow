@@ -1,1 +1,1 @@
-"""UI states (State pattern), added in M3."""
+"""UI states (State pattern): Menu, Playing, Paused, Results, Settings."""

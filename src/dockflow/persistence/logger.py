@@ -104,3 +104,18 @@ def append_run(path: Path, row: dict[str, Any]) -> None:
         if new_file:
             writer.writeheader()
         writer.writerow(row)
+
+
+class TeeLogger(EventLogger):
+    """Sends every event to several loggers (e.g. a CSV file and the game's sound cues)."""
+
+    def __init__(self, *loggers: EventLogger) -> None:
+        self.loggers = loggers
+
+    def log(self, sim_time_s: int, event: Event, **ids: Any) -> None:
+        for logger in self.loggers:
+            logger.log(sim_time_s, event, **ids)
+
+    def close(self) -> None:
+        for logger in self.loggers:
+            logger.close()
