@@ -18,9 +18,11 @@ def test_headless_cli_prints_kpis(capsys):
     assert "on_time_rate_pct" in capsys.readouterr().out
 
 
-def test_cli_without_headless_explains_m3(capsys):
-    assert cli_main([]) == 1
-    assert "M3" in capsys.readouterr().out
+def test_cli_without_headless_starts_the_game(monkeypatch):
+    started = []
+    monkeypatch.setattr("dockflow.ui.app.main", lambda: started.append(True) or 0)
+    assert cli_main([]) == 0
+    assert started == [True]
 
 
 def test_runner_writes_one_row_per_combination(tmp_path):

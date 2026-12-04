@@ -29,3 +29,6 @@ Thumbs.db
 # Run output (example output is committed in data/example_output/)
 output/
 user_data/
+
+# PyInstaller
+*.spec

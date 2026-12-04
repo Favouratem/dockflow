@@ -65,6 +65,8 @@ class Simulation:
         self.yard: list[InboundTruck] = []
         self.kpi = KpiTracker(config.shift_seconds, config.forklifts, config.cell_length_m)
         self._path_cache: dict[tuple[Cell, Cell], list[Cell]] = {}
+        self.auto_doors = True  # False: only the player's requests dock trucks
+        self._manual_requests: list[tuple[InboundTruck, DockDoor]] = []
 
     # ----------------------------------------------------------------- public interface
 
@@ -91,6 +93,32 @@ class Simulation:
         if self.now % self.config.snapshot_interval_s == 0:
             self.kpi.snapshots.append(self.snapshot())
         self.now += 1
+
+    def request_dock(self, truck: InboundTruck, door: DockDoor) -> bool:
+        """Queue the player's choice; it is applied at the start of the next step.
+
+        Returns False (and queues nothing) when the truck is not waiting or the door is busy.
+        """
+        if truck not in self.yard or not door.is_free or door.type is not DoorType.INBOUND:
+            return False
+        if any(t is truck or d is door for t, d in self._manual_requests):
+            return False
+        self._manual_requests.append((truck, door))
+        return True
+
+    def live_kpis(self) -> dict[str, float]:
+        """KPIs so far, for the dashboard (utilisation over the elapsed time, not the shift)."""
+        elapsed = max(1, self.now)
+        travel_m = sum(f.cells_travelled for f in self.forklifts) * self.config.cell_length_m
+        k = self.kpi
+        return {
+            "on_time": k.loaded,
+            "missed": k.missed,
+            "on_time_rate_pct": 100.0 * k.loaded / k.unloaded if k.unloaded else 0.0,
+            "yard_queue": len(self.yard),
+            "utilisation_pct": 100.0 * k.forklift_busy_s / (self.config.forklifts * elapsed),
+            "score": 10 * k.loaded - 25 * k.missed - 0.1 * travel_m,
+        }
 
     def results(self) -> dict[str, float]:
         self.kpi.cells_travelled = sum(f.cells_travelled for f in self.forklifts)
@@ -161,18 +189,27 @@ class Simulation:
             self.logger.log(self.now, Event.TRUCK_ARRIVED, truck_id=truck.id)
 
     def _assign_doors(self) -> None:
+        for truck, door in self._manual_requests:
+            if truck in self.yard and door.is_free:
+                self._dock(truck, door)
+        self._manual_requests.clear()
+        if not self.auto_doors:
+            return
         free = [d for d in self.inbound_doors if d.is_free]
         if not free or not self.yard:
             return
         for truck, door in self.door_strategy.assign(list(self.yard), free, self):
             if truck not in self.yard or not door.is_free:
                 raise ValueError(f"{self.door_strategy.name} returned an invalid assignment")
-            self.yard.remove(truck)
-            door.dock(truck)
-            truck.docked_s = self.now
-            truck.unload_timer = self.config.unload_time_s
-            self.kpi.yard_waits_s.append(self.now - truck.arrival_s)
-            self.logger.log(self.now, Event.DOCKED, truck_id=truck.id, door_id=door.id)
+            self._dock(truck, door)
+
+    def _dock(self, truck: InboundTruck, door: DockDoor) -> None:
+        self.yard.remove(truck)
+        door.dock(truck)
+        truck.docked_s = self.now
+        truck.unload_timer = self.config.unload_time_s
+        self.kpi.yard_waits_s.append(self.now - truck.arrival_s)
+        self.logger.log(self.now, Event.DOCKED, truck_id=truck.id, door_id=door.id)
 
     def _unload(self) -> None:
         for door in self.inbound_doors:
