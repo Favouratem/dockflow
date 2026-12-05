@@ -23,6 +23,7 @@ from dockflow.core.entities import (
 from dockflow.core.grading import Grade, shift_grade
 from dockflow.core.kpi import KpiTracker
 from dockflow.core.layout import StagingArea, TerminalLayout
+from dockflow.core.market import BATTERY, FORKLIFT, SPEED, MarketItem, market_items
 from dockflow.pathfinding import Cell, astar
 from dockflow.persistence.logger import Event, EventLogger, NullLogger
 from dockflow.strategies.dispatch import DispatchRule, FifoRule
@@ -85,6 +86,7 @@ class Simulation:
         self.credits_earned = 0
         self.credits_spent = 0
         self.notices: list[str] = []  # one-line news for the player, drained by the UI
+        self.upgrades = {SPEED: 0, FORKLIFT: 0, BATTERY: 0}  # bought at the market
         # Forklift id -> outbound route the player assigned it to; others follow dispatch_rule.
         self.forklift_routes: dict[int, int] = {}
 
@@ -210,6 +212,61 @@ class Simulation:
             f"({self.config.repair_cost} cr)"
         )
 
+    # ----------------------------------------------------------------- market
+
+    @property
+    def market_cell(self) -> Cell:
+        return self.layout.market_cell
+
+    @property
+    def battery_capacity_s(self) -> float:
+        """A full battery, longer after the market's battery upgrade."""
+        bonus = self.config.battery_upgrade_pct * self.upgrades[BATTERY]
+        return self.config.battery_capacity_s * (100 + bonus) / 100
+
+    def market(self) -> list[MarketItem]:
+        return market_items(self.config)
+
+    def can_buy(self, key: str) -> bool:
+        item = next(i for i in self.market() if i.key == key)
+        return (
+            self.config.events_enabled
+            and self.upgrades[key] < item.limit
+            and self.credits >= item.price
+        )
+
+    def buy(self, key: str) -> bool:
+        """Buy one market item with credits; False when it is sold out or too expensive."""
+        if not self.can_buy(key):
+            return False
+        item = next(i for i in self.market() if i.key == key)
+        old_capacity = self.battery_capacity_s
+        self._spend(item.price)
+        self.upgrades[key] += 1
+        if key == SPEED:
+            for forklift in self.forklifts:
+                forklift.speed_pct = 100 + self.config.speed_upgrade_pct
+            self.logger.log(self.now, Event.SPEED_UPGRADE_BOUGHT)
+        elif key == BATTERY:
+            extra = self.battery_capacity_s - old_capacity
+            for forklift in self.forklifts:
+                forklift.battery_s += extra  # the bigger battery comes charged
+            self.logger.log(self.now, Event.BATTERY_UPGRADE_BOUGHT)
+        else:
+            self._add_forklift()
+        self.notices.append(f"Bought: {item.name}")
+        return True
+
+    def _add_forklift(self) -> None:
+        homes = self.layout.forklift_home_cells
+        new_id = len(self.forklifts)
+        forklift = Forklift(new_id, homes[new_id % len(homes)])
+        forklift.battery_s = self.battery_capacity_s
+        forklift.speed_pct = self.forklifts[0].speed_pct
+        self.forklifts.append(forklift)
+        self.kpi.forklifts += 1  # utilisation counts the bigger fleet
+        self.logger.log(self.now, Event.FORKLIFT_BOUGHT, forklift_id=new_id)
+
     def live_kpis(self) -> dict[str, float]:
         """KPIs so far, for the dashboard (utilisation over the elapsed time, not the shift)."""
         elapsed = max(1, self.now)
@@ -220,7 +277,7 @@ class Simulation:
             "missed": k.missed,
             "on_time_rate_pct": 100.0 * k.loaded / k.unloaded if k.unloaded else 0.0,
             "yard_queue": len(self.yard),
-            "utilisation_pct": 100.0 * k.forklift_busy_s / (self.config.forklifts * elapsed),
+            "utilisation_pct": 100.0 * k.forklift_busy_s / (len(self.forklifts) * elapsed),
             "score": 10 * k.loaded - 25 * k.missed - 0.1 * travel_m,
             "credits": self.credits,
         }
@@ -500,7 +557,7 @@ class Simulation:
                 and self.now >= forklift.down_until
             ):
                 forklift.broken = False
-                forklift.battery_s = max(forklift.battery_s, 0.25 * self.config.battery_capacity_s)
+                forklift.battery_s = max(forklift.battery_s, 0.25 * self.battery_capacity_s)
                 forklift.down_until = None
                 forklift.state = ForkliftState.IDLE
                 self.notices.append(f"Forklift {forklift.id + 1} is back in service")
@@ -540,7 +597,7 @@ class Simulation:
         self.logger.log(self.now, Event.FORKLIFT_TO_CHARGER, forklift_id=forklift.id)
 
     def _charge(self, forklift: Forklift) -> None:
-        capacity = self.config.battery_capacity_s
+        capacity = self.battery_capacity_s
         forklift.battery_s = min(
             capacity, forklift.battery_s + capacity / self.config.charge_time_s
         )

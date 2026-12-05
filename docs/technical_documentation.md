@@ -194,7 +194,7 @@ then calls the state's `update()` and `draw()`. States follow the State pattern
 | --- | --- | --- |
 | Menu | Difficulty, door control (manual / fcfs / greedy / hungarian), forklift rule | Playing, Results (high scores), Settings, quit |
 | Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks and assign forklifts to outbound trucks; shows the live grade; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
-| Tutorial | A PlayingState (Easy, manual doors, FIFO, seed 7) with 19 `Step`s on top (two of them stage a breakdown and a jam through their `enter` hook): each highlights an area and waits for Enter or for its `done` check; reading steps do not step the simulation. Results are graded but not recorded | Paused, Results, Menu |
+| Tutorial | A PlayingState (Easy, manual doors, FIFO, seed 7) with 20 `Step`s on top (two of them stage a breakdown and a jam through their `enter` hook): each highlights an area and waits for Enter or for its `done` check; reading steps do not step the simulation. Results are graded but not recorded | Paused, Results, Menu |
 | Paused | Draws the frozen shift under a veil; runs zero steps | Playing, Menu |
 | Results | KPIs, high-score rank, top-10 table | Menu |
 | Settings | Sound, volume, start speed, player name; saved on leaving | Menu |
@@ -265,3 +265,20 @@ Off unless `ScenarioConfig.events_enabled` (the game's menu switch); every numbe
   `FORKLIFT_TO_CHARGER`, `FORKLIFT_CHARGED`) go to the game's event log.
 * **Experiments.** `events_enabled` defaults to False, so `data/results/runs.csv` still reproduces
   exactly (checked by re-running sampled rows).
+
+## Market station
+
+`core/market.py` lists the goods (`market_items(config)`); prices and limits are config fields.
+`Simulation.buy(key)` checks `can_buy` (events on, not sold out, enough credits), spends the credits
+and applies the upgrade:
+
+* **Turbo motors** set `Forklift.speed_pct` to 120. `Forklift.advance` adds `speed_pct` to
+  `move_credit` each second and moves one cell per 100, so a 120 % forklift drives 10 cells in 9 s.
+  At 100 % this is exactly the old one-cell-per-second movement, so experiments are unchanged.
+* **Extra forklift** appends a `Forklift` with the next id, a full battery and the fleet's speed;
+  `KpiTracker.forklifts` grows so utilisation divides by the bigger fleet.
+* **Long-life batteries** raise `Simulation.battery_capacity_s` by 50 % and add the extra capacity
+  to every battery; charging, self-repair and the battery bars use the new capacity.
+
+The market tile is `TerminalLayout.market_cell` (`M` in a layout, else the bottom-right free floor
+cell). `MarketState` draws a window over the frozen shift, like `PausedState`.

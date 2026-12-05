@@ -73,6 +73,10 @@ class Renderer:
             pos
         ):
             return "charger", None
+        if self.sim.config.events_enabled and self.cell_rect(self.sim.market_cell).collidepoint(
+            pos
+        ):
+            return "market", None
         for i, truck in enumerate(self.sim.yard[: self.visible_cards()]):
             if self.yard_card(i).collidepoint(pos):
                 return "truck", truck
@@ -99,6 +103,7 @@ class Renderer:
         self._floor(surface)
         self._staging(surface)
         self._charger(surface)
+        self._market(surface)
         self._doors_and_trucks(surface, hud)
         self._forklifts(surface, hud)
         self._yard(surface, hud)
@@ -234,7 +239,7 @@ class Renderer:
         self, surface: pygame.Surface, forklift: Forklift, rect: pygame.Rect
     ) -> None:
         """Battery bar under the forklift; a red cross when broken, a bolt when charging."""
-        level = max(0.0, forklift.battery_s / self.sim.config.battery_capacity_s)
+        level = max(0.0, forklift.battery_s / self.sim.battery_capacity_s)
         bar = pygame.Rect(rect.x + 3, rect.bottom - 4, CELL - 6, 4)
         pygame.draw.rect(surface, theme.TEXT_DARK, bar)
         colour = theme.GOOD if level > 0.5 else theme.ACCENT if level > 0.2 else theme.BAD
@@ -259,6 +264,17 @@ class Renderer:
         theme.bolt(surface, rect.center, 13, theme.TEXT)
         theme.text(
             surface, "CHARGER", (rect.centerx, rect.y - 1), 16, theme.TEXT_DARK, True, "midbottom"
+        )
+
+    def _market(self, surface: pygame.Surface) -> None:
+        if not self.sim.config.events_enabled:
+            return
+        rect = self.cell_rect(self.sim.market_cell)
+        pygame.draw.rect(surface, (120, 90, 200), rect, border_radius=4)
+        pygame.draw.rect(surface, (70, 50, 140), rect, 2, border_radius=4)
+        theme.text(surface, "$", rect.center, 30, theme.TEXT, True, "center")
+        theme.text(
+            surface, "MARKET", (rect.centerx, rect.y - 1), 16, theme.TEXT_DARK, True, "midbottom"
         )
 
     def _jammed(self, surface: pygame.Surface, door: DockDoor, slot: pygame.Rect) -> None:
@@ -384,6 +400,7 @@ class Renderer:
                 f"Charge {cfg.charge_cost} cr  |  forklift repair {cfg.repair_cost}  |  "
                 f"click jammed door: {cfg.door_repair_cost}"
             )
+            help_lines.append("M or click MARKET: buy speed, forklifts, batteries")
         for line in help_lines:
             theme.text(surface, line, (x, y), 22, theme.TEXT_DIM)
             y += 26

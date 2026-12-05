@@ -151,6 +151,8 @@ class Forklift:
     broken: bool = False
     down_until: int | None = None  # when a DOWN forklift recovers on its own
     charge_requested: bool = False  # go to the charger once the current delivery is done
+    speed_pct: int = 100  # cells per 100 seconds of driving; the market's turbo raises it
+    move_credit: int = 0  # driving progress towards the next cell, in percent
 
     @property
     def flat(self) -> bool:
@@ -205,8 +207,14 @@ class Forklift:
         Returns True when the path and the handling time are both finished.
         """
         if self.path:
-            self.position = self.path.pop(0)
-            self.cells_travelled += 1
+            # At 100 % one cell per second; faster forklifts sometimes move two.
+            self.move_credit += self.speed_pct
+            while self.move_credit >= 100 and self.path:
+                self.position = self.path.pop(0)
+                self.cells_travelled += 1
+                self.move_credit -= 100
+            if not self.path:
+                self.move_credit = 0
             return not self.path and self.handling_left == 0
         if self.handling_left > 0:
             self.handling_left -= 1

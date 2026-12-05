@@ -26,7 +26,7 @@ from dockflow.ui.states.playing import PlayingState
 from dockflow.ui.widgets import Button
 
 TUTORIAL_SEED = 7
-STARTER_CREDITS = 100
+STARTER_CREDITS = 150
 PANEL_RECT = pygame.Rect(DASH_RECT.x + 8, 480, DASH_RECT.width - 16, DASH_RECT.bottom - 488)
 _COSTS = ScenarioConfig()  # default prices, for the texts
 _AT_CHARGER = (ForkliftState.TO_CHARGER, ForkliftState.CHARGING)
@@ -112,6 +112,10 @@ def _jam_one(t: TutorialState) -> None:
     doors = [d for d in t.sim.inbound_doors if d.is_free] or t.sim.inbound_doors
     t.jammed_door = doors[-1]
     t.sim.jam_door(t.jammed_door, _COSTS.door_jam_max_s)
+
+
+def _market(t: TutorialState) -> list[pygame.Rect]:
+    return [t.renderer.cell_rect(t.sim.market_cell).inflate(6, 6)]
 
 
 def _jammed_area(t: TutorialState) -> list[pygame.Rect]:
@@ -249,6 +253,16 @@ STEPS: tuple[Step, ...] = (
         done=lambda t: t.jammed_door is not None and not t.jammed_door.is_jammed,
         area=_jammed_area,
         enter=_jam_one,
+    ),
+    Step(
+        "The market station",
+        "Press M or click the purple MARKET tile to shop with credits (the clock stops while "
+        f"it is open): turbo motors (+{_COSTS.speed_upgrade_pct} % speed for all forklifts), an "
+        f"extra forklift, long-life batteries (+{_COSTS.battery_upgrade_pct} %). Upgrades last "
+        "until the end of the shift.",
+        goal="Open the market and buy an upgrade",
+        done=lambda t: any(t.sim.upgrades.values()),
+        area=_market,
     ),
     Step(
         "Automatic doors",

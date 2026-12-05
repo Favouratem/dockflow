@@ -167,6 +167,8 @@ class PlayingState(GameState):
         elif kind == "forklift":
             assert isinstance(obj, Forklift)
             self.click_forklift(obj)
+        elif kind == "market":
+            self.open_market()
         elif kind == "charger" and self.selected_forklift is not None:
             self.charge(self.selected_forklift)
         elif kind == "outbound" and self.selected_forklift is not None:
@@ -175,6 +177,15 @@ class PlayingState(GameState):
             self.sim.assign_forklift(forklift, obj.id)
             self.message = f"Forklift {forklift.id + 1} now serves route R{obj.id + 1}"
             self.selected_forklift = None
+
+    def open_market(self) -> None:
+        if not self.sim.config.events_enabled:
+            self.message = "The market needs random events on (credits)"
+            return
+        from dockflow.ui.states.market import MarketState
+
+        self.selected = self.selected_forklift = None
+        self.app.change_state(MarketState(self.app, self))
 
     def repair_door(self, door: DockDoor) -> None:
         name = f"IN {door.id + 1}" if door in self.sim.inbound_doors else f"R{door.id + 1}"
@@ -237,6 +248,8 @@ class PlayingState(GameState):
                 self.toggle_doors()
             elif event.key == pygame.K_f:
                 self.release_forklifts()
+            elif event.key == pygame.K_m:
+                self.open_market()
             elif event.key == pygame.K_r:
                 self.restart()
             elif event.key == pygame.K_ESCAPE:

@@ -64,6 +64,12 @@ def complete_step(t):
         t.handle_event(click(r.cell_rect(t.sim.charger_cell).center))
     elif step.title == "Jammed doors":
         t.handle_event(click(r.inbound_slot(t.jammed_door).center))
+    elif step.title == "The market station":
+        t.handle_event(click(r.cell_rect(t.sim.market_cell).center))
+        app = t.app
+        app.state.handle_event(key(pygame.K_3))  # long-life batteries
+        app.state.handle_event(key(pygame.K_m))
+        assert app.state is t
     elif step.title == "Automatic doors":
         t.handle_event(key(pygame.K_a))
     for _ in range(3000):
