@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import datetime
 
 import pygame
@@ -32,6 +33,11 @@ _SOUND_FOR_EVENT = {
     "LOADED": "load",
     "PALLET_MISSED": "miss",
     "TRUCK_DEPARTED": "depart",
+    "INBOUND_DOOR_JAMMED": "miss",
+    "OUTBOUND_DOOR_JAMMED": "miss",
+    "FORKLIFT_BROKE_DOWN": "miss",
+    "FORKLIFT_BATTERY_EMPTY": "miss",
+    "FORKLIFT_CHARGED": "load",
 }
 
 
@@ -44,12 +50,14 @@ class PlayingState(GameState):
         difficulty: str,
         door: str,
         rule: str,
-        menu_choices: tuple[int, int, int] = (1, 0, 0),
+        menu_choices: tuple[int, ...] = (1, 0, 0),
         seed: int | None = None,
         write_log: bool = True,
+        events: bool = False,
     ) -> None:
         super().__init__(app)
         self.difficulty, self.door, self.rule = difficulty, door, rule
+        self.events = events
         self.menu_choices = menu_choices
         self.seed = seed if seed is not None else int(datetime.now().timestamp()) % 100_000
         self.write_log = write_log
@@ -57,7 +65,10 @@ class PlayingState(GameState):
         self.file_logger: EventLogger = self._open_log() if write_log else NullLogger()
         door_strategy = FcfsAssignment() if door == MANUAL else DOOR_STRATEGIES[door]()
         self.sim = Simulation(
-            ScenarioConfig.preset(Difficulty(difficulty), seed=self.seed),
+            replace(
+                ScenarioConfig.preset(Difficulty(difficulty), seed=self.seed),
+                events_enabled=events,
+            ),
             door_strategy=door_strategy,
             dispatch_rule=DISPATCH_RULES[rule](),
             logger=TeeLogger(self.file_logger, self.cues),
@@ -108,6 +119,7 @@ class PlayingState(GameState):
                 self.rule,
                 self.menu_choices,
                 write_log=self.write_log,
+                events=self.events,
             )
         )
 
@@ -143,6 +155,8 @@ class PlayingState(GameState):
             assert isinstance(obj, InboundTruck)
             self.selected, self.selected_forklift = obj, None
             self.message = f"Truck {obj.id + 1} selected: click a free IN door"
+        elif kind in ("door", "outbound") and isinstance(obj, DockDoor) and obj.is_jammed:
+            self.repair_door(obj)
         elif kind == "door" and self.selected is not None:
             assert isinstance(obj, DockDoor)
             if self.sim.request_dock(self.selected, obj):
@@ -153,12 +167,36 @@ class PlayingState(GameState):
         elif kind == "forklift":
             assert isinstance(obj, Forklift)
             self.click_forklift(obj)
+        elif kind == "charger" and self.selected_forklift is not None:
+            self.charge(self.selected_forklift)
         elif kind == "outbound" and self.selected_forklift is not None:
             assert isinstance(obj, DockDoor)
             forklift = self.selected_forklift
             self.sim.assign_forklift(forklift, obj.id)
             self.message = f"Forklift {forklift.id + 1} now serves route R{obj.id + 1}"
             self.selected_forklift = None
+
+    def repair_door(self, door: DockDoor) -> None:
+        name = f"IN {door.id + 1}" if door in self.sim.inbound_doors else f"R{door.id + 1}"
+        cost = self.sim.config.door_repair_cost
+        if self.sim.repair_door(door):
+            self.message = f"{name} door repaired for {cost} credits"
+            self.app.assets.play("dock")
+        else:
+            self.message = f"Repairing {name} costs {cost} credits, you have {self.sim.credits}"
+
+    def charge(self, forklift: Forklift) -> None:
+        """Send the selected forklift to the charging station, paying credits."""
+        self.selected_forklift = None
+        price = self.sim.charge_price(forklift)
+        name = f"Forklift {forklift.id + 1}"
+        if self.sim.send_to_charger(forklift):
+            what = "repair" if forklift.broken else "charge"
+            self.message = f"{name} goes to the charger ({what}: {price} credits)"
+        elif self.sim.credits < price:
+            self.message = f"{name} needs {price} credits, you have {self.sim.credits}"
+        else:
+            self.message = f"{name} is already charging"
 
     def click_forklift(self, forklift: Forklift) -> None:
         """First click selects a forklift; clicking it again returns it to the forklift rule."""
@@ -169,7 +207,10 @@ class PlayingState(GameState):
             self.message = f"Forklift {forklift.id + 1} follows the rule again"
             return
         self.selected_forklift = forklift
-        self.message = f"Forklift {forklift.id + 1} selected: click an outbound truck"
+        target = "an outbound truck"
+        if self.sim.config.events_enabled:
+            target = "the charger" if forklift.state.name == "DOWN" else f"{target} or the charger"
+        self.message = f"Forklift {forklift.id + 1} selected: click {target}"
 
     def release_forklifts(self) -> None:
         for forklift in self.sim.forklifts:
@@ -207,6 +248,7 @@ class PlayingState(GameState):
         for _ in range(self.speed * theme.STEPS_PER_FRAME):
             self.sim.step()
         self._play_cues()
+        self._show_notices()
         if self.sim.finished:
             from dockflow.ui.states.results import ResultsState
 
@@ -223,6 +265,11 @@ class PlayingState(GameState):
                     record=self.record_score,
                 )
             )
+
+    def _show_notices(self) -> None:
+        if self.sim.notices:
+            self.message = self.sim.notices[-1]
+            self.sim.notices.clear()
 
     def _play_cues(self) -> None:
         kinds = {e["event"] for e in self.cues.events}

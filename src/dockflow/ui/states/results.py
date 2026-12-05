@@ -31,7 +31,7 @@ class ResultsState(GameState):
         app,
         results: dict[str, float] | None,
         difficulty: str = "",
-        menu_choices: tuple[int, int, int] = (1, 0, 0),
+        menu_choices: tuple[int, ...] = (1, 0, 0),
         grade: Grade | None = None,
         record: bool = True,
     ) -> None:

@@ -36,6 +36,21 @@ class ScenarioConfig:
     departure_stagger_s: int = 600
     snapshot_interval_s: int = 60
     cell_length_m: float = 2.0
+    # Random events, batteries and the charging station (the game turns them on; experiments
+    # keep them off so the committed results stay valid).
+    events_enabled: bool = False
+    door_failure_mtbf_s: int = 3600  # mean time between door jams, whole terminal
+    door_jam_min_s: int = 600
+    door_jam_max_s: int = 1800
+    forklift_failure_mtbf_s: int = 5400  # mean time between breakdowns, whole fleet
+    forklift_self_repair_s: int = 2700  # a broken or flat forklift recovers on its own after this
+    battery_capacity_s: int = 5400  # seconds of driving and handling on a full battery
+    charge_time_s: int = 600  # empty to full at the charging station
+    charger_slots: int = 2  # forklifts charged at the same time
+    charge_cost: int = 20  # credits
+    repair_cost: int = 35  # credits; repairs and charges a broken forklift
+    door_repair_cost: int = 25  # credits
+    credits_per_pallet: int = 1  # earned for each pallet loaded on time
 
     def __post_init__(self) -> None:
         positive = {
@@ -50,6 +65,13 @@ class ScenarioConfig:
             "departure_interval_s": self.departure_interval_s,
             "snapshot_interval_s": self.snapshot_interval_s,
             "cell_length_m": self.cell_length_m,
+            "door_failure_mtbf_s": self.door_failure_mtbf_s,
+            "door_jam_min_s": self.door_jam_min_s,
+            "forklift_failure_mtbf_s": self.forklift_failure_mtbf_s,
+            "forklift_self_repair_s": self.forklift_self_repair_s,
+            "battery_capacity_s": self.battery_capacity_s,
+            "charge_time_s": self.charge_time_s,
+            "charger_slots": self.charger_slots,
         }
         for name, value in positive.items():
             if value <= 0:
@@ -59,6 +81,11 @@ class ScenarioConfig:
                 "max_pallets_per_truck must be >= min_pallets_per_truck, got "
                 f"{self.max_pallets_per_truck} < {self.min_pallets_per_truck}"
             )
+        if self.door_jam_max_s < self.door_jam_min_s:
+            raise ValueError("door_jam_max_s must be >= door_jam_min_s")
+        for name in ("charge_cost", "repair_cost", "door_repair_cost", "credits_per_pallet"):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must be >= 0, got {getattr(self, name)}")
         if self.handling_time_s < 0:
             raise ValueError(f"handling_time_s must be >= 0, got {self.handling_time_s}")
         if self.departure_stagger_s < 0:

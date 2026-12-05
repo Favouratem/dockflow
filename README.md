@@ -49,6 +49,11 @@ On Windows, keep the project in a short folder path (Windows limits paths to 260
 
 ### Playing the game
 
+Random events (on by default, switch in the menu): doors jam, forklifts break down and their
+batteries run flat. Click a forklift and then the green charging station to charge or repair it,
+or click a jammed door to repair it; both cost credits, which you earn with every pallet loaded
+on time. The experiments run without random events.
+
 New players: press **T** in the menu for the tutorial, a guided shift through every system of
 the game. You win a shift with at least one star (on-time rate ≥ 90 % and at most 10 trucks left
 in the yard at 14:00; three stars need ≥ 98 % and an empty yard). See

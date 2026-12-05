@@ -26,6 +26,7 @@ class TerminalLayout:
         "O": "outbound door (numbered left to right; door n serves route n)",
         "S": "staging slot",
         "F": "forklift start cell",
+        "C": "charging station (optional; default: the last forklift start cell)",
     }
 
     def __init__(self, inbound_doors: int, outbound_doors: int, staging_slots: int) -> None:
@@ -48,6 +49,7 @@ class TerminalLayout:
                 self.walkable[y][3 + 3 * i] = False
         self.staging_cells: list[Cell] = self._staging_positions(staging_slots)
         self.forklift_home_cells: list[Cell] = [(1 + i, 2) for i in range(self.width - 2)]
+        self.charger_cell: Cell = self.forklift_home_cells[-1]
 
     # ------------------------------------------------------------------ text form
 
@@ -71,6 +73,13 @@ class TerminalLayout:
         layout.outbound_door_cells = cells("O")
         layout.staging_cells = sorted(cells("S"), key=lambda c: (c[1], c[0]))
         layout.forklift_home_cells = sorted(cells("F"), key=lambda c: (c[1], c[0]))
+        chargers = cells("C")
+        if len(chargers) > 1:
+            raise ValueError("a layout has at most one charging station (C)")
+        if chargers:
+            layout.charger_cell = chargers[0]
+        elif layout.forklift_home_cells:
+            layout.charger_cell = layout.forklift_home_cells[-1]
         layout.validate()
         return layout
 
@@ -81,6 +90,7 @@ class TerminalLayout:
             ("O", self.outbound_door_cells),
             ("S", self.staging_cells),
             ("F", self.forklift_home_cells),
+            ("C", [self.charger_cell] if self.charger_cell not in self.forklift_home_cells else []),
         ):
             for cell in group:
                 marks.setdefault(cell, char)
@@ -116,6 +126,7 @@ class TerminalLayout:
             + self.outbound_door_cells
             + self.staging_cells
             + self.forklift_home_cells
+            + [self.charger_cell]
         ):
             if bfs(self.walkable, start, cell) is None:
                 raise ValueError(f"cell {cell} cannot be reached from inbound door 1")

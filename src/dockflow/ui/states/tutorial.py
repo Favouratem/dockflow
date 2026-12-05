@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 import pygame
 
+from dockflow.config import ScenarioConfig
+from dockflow.core.entities import ForkliftState
 from dockflow.core.grading import requirements
 from dockflow.persistence.settings import SPEEDS
 from dockflow.strategies.door_assignment import DOOR_STRATEGIES
@@ -24,7 +26,10 @@ from dockflow.ui.states.playing import PlayingState
 from dockflow.ui.widgets import Button
 
 TUTORIAL_SEED = 7
-PANEL_RECT = pygame.Rect(DASH_RECT.x + 8, 462, DASH_RECT.width - 16, DASH_RECT.bottom - 470)
+STARTER_CREDITS = 100
+PANEL_RECT = pygame.Rect(DASH_RECT.x + 8, 480, DASH_RECT.width - 16, DASH_RECT.bottom - 488)
+_COSTS = ScenarioConfig()  # default prices, for the texts
+_AT_CHARGER = (ForkliftState.TO_CHARGER, ForkliftState.CHARGING)
 
 Check = Callable[["TutorialState"], bool]
 Area = Callable[["TutorialState"], list[pygame.Rect]]
@@ -38,6 +43,7 @@ class Step:
     done: Check | None = None
     runs: bool = False  # does the clock run during this step?
     area: Area | None = None  # what to highlight
+    enter: Callable[[TutorialState], None] | None = None  # sets the scene when the step starts
 
 
 def _union(rects: list[pygame.Rect]) -> list[pygame.Rect]:
@@ -81,11 +87,38 @@ def _clock(t: TutorialState) -> list[pygame.Rect]:
 
 
 def _kpis(t: TutorialState) -> list[pygame.Rect]:
-    return [pygame.Rect(DASH_RECT.x + 8, DASH_RECT.y + 52, DASH_RECT.width - 16, 252)]
+    return [pygame.Rect(DASH_RECT.x + 8, DASH_RECT.y + 52, DASH_RECT.width - 16, 286)]
+
+
+def _credits(t: TutorialState) -> list[pygame.Rect]:
+    return [pygame.Rect(DASH_RECT.x + 8, DASH_RECT.y + 290, DASH_RECT.width - 16, 32)]
 
 
 def _modes(t: TutorialState) -> list[pygame.Rect]:
-    return [pygame.Rect(DASH_RECT.x + 8, DASH_RECT.y + 314, DASH_RECT.width - 16, 66)]
+    return [pygame.Rect(DASH_RECT.x + 8, DASH_RECT.y + 348, DASH_RECT.width - 16, 66)]
+
+
+def _charger(t: TutorialState) -> list[pygame.Rect]:
+    return [t.renderer.cell_rect(t.sim.charger_cell).inflate(6, 6)]
+
+
+def _break_one(t: TutorialState) -> None:
+    candidates = [f for f in t.sim.forklifts if f.state not in _AT_CHARGER]
+    t.broken_forklift = candidates[0]
+    t.sim.break_forklift(t.broken_forklift)
+
+
+def _jam_one(t: TutorialState) -> None:
+    doors = [d for d in t.sim.inbound_doors if d.is_free] or t.sim.inbound_doors
+    t.jammed_door = doors[-1]
+    t.sim.jam_door(t.jammed_door, _COSTS.door_jam_max_s)
+
+
+def _jammed_area(t: TutorialState) -> list[pygame.Rect]:
+    door = t.jammed_door
+    if door is None:
+        return []
+    return [t.renderer.inbound_slot(door).union(t.renderer.cell_rect(door.position))]
 
 
 STEPS: tuple[Step, ...] = (
@@ -172,6 +205,52 @@ STEPS: tuple[Step, ...] = (
         area=_forklifts,
     ),
     Step(
+        "Credits",
+        "Each pallet loaded on time earns 1 credit (Credits on the dashboard). You spend "
+        "credits at the charging station and on repairing jammed doors. For this tutorial you "
+        f"start with {STARTER_CREDITS} credits.",
+        area=_credits,
+    ),
+    Step(
+        "Batteries",
+        "The bar under each forklift is its battery. It drains while the forklift drives and "
+        "lifts; at 0 % the forklift stops where it is and its pallet goes back to staging. The "
+        "forklifts start with different charge levels.",
+        area=_forklifts,
+    ),
+    Step(
+        "The charging station",
+        "Click a forklift, then the green CHARGER: a charge costs "
+        f"{_COSTS.charge_cost} credits and takes up to {_COSTS.charge_time_s // 60} min; "
+        f"{_COSTS.charger_slots} forklifts charge at once. A forklift carrying a pallet "
+        "delivers it first.",
+        goal="Send a forklift to the charger",
+        done=lambda t: any(f.state in _AT_CHARGER or f.charge_requested for f in t.sim.forklifts),
+        area=lambda t: _forklifts(t) + _charger(t),
+    ),
+    Step(
+        "Breakdowns",
+        "Random events happen: a forklift has just broken down (red cross). It repairs itself "
+        f"after {_COSTS.forklift_self_repair_s // 60} min, or send it to the charger to repair "
+        f"and charge it now for {_COSTS.repair_cost} credits.",
+        goal="Send the broken forklift to the charger",
+        done=lambda t: t.broken_forklift is not None and t.broken_forklift.state in _AT_CHARGER,
+        area=lambda t: (
+            [t.renderer.cell_rect(t.broken_forklift.position).inflate(6, 6)] + _charger(t)
+        ),
+        enter=_break_one,
+    ),
+    Step(
+        "Jammed doors",
+        "A door can jam and stay shut: no truck docks or loads there until it unjams by itself "
+        f"({_COSTS.door_jam_min_s // 60}-{_COSTS.door_jam_max_s // 60} min). Click a jammed "
+        f"door to repair it at once for {_COSTS.door_repair_cost} credits.",
+        goal="Click the jammed door to repair it",
+        done=lambda t: t.jammed_door is not None and not t.jammed_door.is_jammed,
+        area=_jammed_area,
+        enter=_jam_one,
+    ),
+    Step(
         "Automatic doors",
         "Press A to hand the doors to a strategy: it docks every waiting truck for you, "
         "picking the cheapest free door. Press A again at any time to take the doors back.",
@@ -221,7 +300,7 @@ def wrap(message: str, size: int, width: int) -> list[str]:
 class TutorialState(PlayingState):
     name = "tutorial"
 
-    def __init__(self, app, menu_choices: tuple[int, int, int] = (0, 0, 0)) -> None:
+    def __init__(self, app, menu_choices: tuple[int, ...] = (0, 0, 0)) -> None:
         super().__init__(
             app,
             "easy",
@@ -230,7 +309,12 @@ class TutorialState(PlayingState):
             menu_choices,
             seed=TUTORIAL_SEED,
             write_log=False,
+            events=True,
         )
+        self.sim.random_events = False  # only the staged events until the tutorial is over
+        self.sim.credits = STARTER_CREDITS
+        self.broken_forklift = None
+        self.jammed_door = None
         self.sim.door_strategy = DOOR_STRATEGIES["greedy"]()  # used when the player presses A
         self.speed = SPEEDS[0]
         self.start_speed = self.speed
@@ -263,14 +347,20 @@ class TutorialState(PlayingState):
     def _advance(self) -> None:
         self.step_index += 1
         self.selected = self.selected_forklift = None
-        if self.active:
-            self.app.assets.play("load")
-        else:
+        step = self.step
+        if step is None:
             self.message = "Tutorial done: finish the shift!"
+            self.sim.random_events = True
+            return
+        self.app.assets.play("load")
+        if step.enter is not None:
+            step.enter(self)
+            self.sim.notices.clear()  # the panel explains it
 
     def skip(self) -> None:
         self.step_index = len(STEPS)
         self.message = "Tutorial skipped: finish the shift!"
+        self.sim.random_events = True
 
     def restart(self) -> None:
         self.on_exit()

@@ -170,6 +170,73 @@ def test_outbound_click_without_forklift_does_nothing(app):
     assert play.sim.forklift_routes == {}
 
 
+def test_clicking_forklift_then_charger_pays_and_sends_it(app):
+    play = playing(app)
+    play.events = True
+    play.restart()
+    play = app.state
+    sim, r = play.sim, play.renderer
+    forklift = sim.forklifts[0]
+    play.handle_event(click(r.cell_rect(forklift.position).center))
+    play.handle_event(click(r.cell_rect(sim.charger_cell).center))
+    assert "needs 20 credits" in play.message
+    sim.credits = 50
+    play.handle_event(click(r.cell_rect(forklift.position).center))
+    assert "or the charger" in play.message
+    play.handle_event(click(r.cell_rect(sim.charger_cell).center))
+    assert sim.credits == 30 and forklift.state.name == "TO_CHARGER"
+    play.handle_event(click(r.cell_rect(forklift.position).center))
+    play.handle_event(click(r.cell_rect(sim.charger_cell).center))
+    assert "already charging" in play.message
+    play.draw(app.screen)
+
+
+def test_clicking_a_jammed_door_repairs_it(app):
+    play = playing(app)
+    play.events = True
+    play.restart()
+    play = app.state
+    sim, r = play.sim, play.renderer
+    sim.random_events = False
+    door, out = sim.inbound_doors[1], sim.outbound_doors[2]
+    sim.jam_door(door, 900)
+    sim.jam_door(out, 900)
+    play.update()
+    assert "jammed" in play.message
+    play.draw(app.screen)
+    play.handle_event(click(r.inbound_slot(door).center))
+    assert door.is_jammed and "costs 25 credits" in play.message
+    sim.credits = 60
+    play.handle_event(click(r.inbound_slot(door).center))
+    play.handle_event(click(r.outbound_slot(out).center))
+    assert not door.is_jammed and not out.is_jammed and sim.credits == 10
+
+
+def test_broken_forklift_selection_points_to_the_charger(app):
+    play = playing(app)
+    play.events = True
+    play.restart()
+    play = app.state
+    forklift = play.sim.forklifts[2]
+    play.sim.break_forklift(forklift)
+    play.draw(app.screen)
+    play.handle_event(click(play.renderer.cell_rect(forklift.position).center))
+    assert play.message.endswith("click the charger")
+
+
+def test_menu_events_switch_reaches_the_shift(app):
+    menu = MenuState(app)
+    app.change_state(menu)
+    assert menu.selectors[3].value == "on"
+    menu.handle_event(key(pygame.K_RETURN))
+    assert app.state.sim.config.events_enabled
+    menu = MenuState(app, (1, 0, 0, 1))
+    app.change_state(menu)
+    menu.handle_event(key(pygame.K_RETURN))
+    assert not app.state.sim.config.events_enabled
+    assert MenuState(app, (1, 0, 0)).selectors[3].value == "on"  # old 3-value choices
+
+
 def test_keys_change_speed_rule_and_door_mode(app):
     play = playing(app)
     play.handle_event(key(pygame.K_3))

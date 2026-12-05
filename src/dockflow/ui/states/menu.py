@@ -12,12 +12,13 @@ from dockflow.ui.states.base import GameState
 from dockflow.ui.widgets import Button, Selector
 
 MANUAL = "manual"
+EVENTS = ["on", "off"]
 
 
 class MenuState(GameState):
     name = "menu"
 
-    def __init__(self, app, choices: tuple[int, int, int] = (1, 0, 0)) -> None:
+    def __init__(self, app, choices: tuple[int, ...] = (1, 0, 0, 0)) -> None:
         super().__init__(app)
         cx = theme.WIDTH // 2
         row = lambda i: pygame.Rect(cx - 300, 230 + i * 64, 600, 52)  # noqa: E731
@@ -25,26 +26,29 @@ class MenuState(GameState):
             Selector(row(0), "Difficulty", [d.value for d in Difficulty], choices[0]),
             Selector(row(1), "Door control", [MANUAL, *DOOR_STRATEGIES], choices[1]),
             Selector(row(2), "Forklift rule", list(DISPATCH_RULES), choices[2]),
+            Selector(row(3), "Random events", EVENTS, choices[3] if len(choices) > 3 else 0),
         ]
-        button = lambda i: pygame.Rect(cx - 300 + (i % 2) * 310, 450 + (i // 2) * 66, 290, 54)  # noqa: E731
+        button = lambda i: pygame.Rect(cx - 300 + (i % 3) * 204, 510 + (i // 3) * 66, 192, 54)  # noqa: E731
         self.buttons = [
             Button(button(0), "Start shift", self.start, "Enter"),
             Button(button(1), "High scores", self.scores, "H"),
             Button(button(2), "Settings", self.settings, "S"),
             Button(button(3), "Tutorial", self.tutorial, "T"),
-            Button(pygame.Rect(cx - 145, 582, 290, 54), "Quit", self.app.quit, "Esc"),
+            Button(button(4), "Quit", self.app.quit, "Esc"),
         ]
         self.focus = 0
 
     @property
-    def choices(self) -> tuple[int, int, int]:
-        return tuple(s.index for s in self.selectors)  # type: ignore[return-value]
+    def choices(self) -> tuple[int, ...]:
+        return tuple(s.index for s in self.selectors)
 
     def start(self) -> None:
         from dockflow.ui.states.playing import PlayingState
 
-        difficulty, door, rule = (s.value for s in self.selectors)
-        self.app.change_state(PlayingState(self.app, difficulty, door, rule, self.choices))
+        difficulty, door, rule, events = (s.value for s in self.selectors)
+        self.app.change_state(
+            PlayingState(self.app, difficulty, door, rule, self.choices, events=events == "on")
+        )
 
     def tutorial(self) -> None:
         from dockflow.ui.states.tutorial import TutorialState
