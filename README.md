@@ -52,7 +52,8 @@ On Windows, keep the project in a short folder path (Windows limits paths to 260
 Random events (on by default, switch in the menu): doors jam, forklifts break down and their
 batteries run flat. Click a forklift and then the green charging station to charge or repair it,
 or click a jammed door to repair it; both cost credits, which you earn with every pallet loaded
-on time. The experiments run without random events.
+on time. Spend them at the **market station** (M, or click the purple tile): turbo motors (+20 %
+forklift speed), up to two extra forklifts, and long-life batteries (+50 %). The experiments run without random events.
 
 New players: press **T** in the menu for the tutorial, a guided shift through every system of
 the game. You win a shift with at least one star (on-time rate ≥ 90 % and at most 10 trucks left

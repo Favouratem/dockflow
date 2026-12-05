@@ -10,10 +10,10 @@
 ## First time? Play the tutorial
 
 Press **T** in the menu (or click **Tutorial**). A guided Easy shift walks you through every part
-of the game in 19 short steps: the clock and speed, the yard, docking a truck, unloading and
+of the game in 20 short steps: the clock and speed, the yard, docking a truck, unloading and
 staging, forklifts, the forklift rule, outbound trucks and deadlines, directing a forklift,
-credits, batteries, the charging station, breakdowns, jammed doors, automatic doors, the
-dashboard, and how you win. You start the tutorial with 100 credits; random events begin only
+credits, batteries, the charging station, breakdowns, jammed doors, the market station,
+automatic doors, the dashboard, and how you win. You start the tutorial with 150 credits; random events begin only
 after the guided steps. A yellow frame shows where to look; the panel at
 the bottom right says what to do. Steps you only read stop the clock; press Enter or Next to go
 on. Tab skips the rest. After the last step you finish the shift yourself. The tutorial shift is
@@ -93,7 +93,18 @@ its way to a pallet leaves it for another forklift.
 and door repairs. Credits show on the dashboard. You start a normal shift with 0, so plan ahead:
 send forklifts to charge before they run flat, while you can pay.
 
-With **Random events: off** there are no jams, breakdowns or batteries, as in the experiments.
+**Market station.** The purple tile with a `$` (MARKET). Press **M** or click it to open the
+market; the clock stops while it is open. Buy with the number keys 1–3 or the Buy buttons, close
+with M, Esc or Close. Upgrades last until the end of the shift:
+
+| Upgrade | Price | Limit | Effect |
+| --- | --- | --- | --- |
+| Turbo motors | 60 credits | 1 | Every forklift drives 20 % faster (also forklifts bought later) |
+| Extra forklift | 100 credits | 2 | One more forklift, fully charged, starts at a free start cell |
+| Long-life batteries | 50 credits | 1 | Battery life +50 % for every forklift; the extra capacity comes charged |
+
+With **Random events: off** there are no jams, breakdowns, batteries, credits or market, as in the
+experiments.
 
 ### Directing a forklift (any mode)
 

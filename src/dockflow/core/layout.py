@@ -27,6 +27,7 @@ class TerminalLayout:
         "S": "staging slot",
         "F": "forklift start cell",
         "C": "charging station (optional; default: the last forklift start cell)",
+        "M": "market station (optional; default: the bottom-right free floor cell)",
     }
 
     def __init__(self, inbound_doors: int, outbound_doors: int, staging_slots: int) -> None:
@@ -50,6 +51,7 @@ class TerminalLayout:
         self.staging_cells: list[Cell] = self._staging_positions(staging_slots)
         self.forklift_home_cells: list[Cell] = [(1 + i, 2) for i in range(self.width - 2)]
         self.charger_cell: Cell = self.forklift_home_cells[-1]
+        self.market_cell: Cell = self._free_corner()
 
     # ------------------------------------------------------------------ text form
 
@@ -80,8 +82,31 @@ class TerminalLayout:
             layout.charger_cell = chargers[0]
         elif layout.forklift_home_cells:
             layout.charger_cell = layout.forklift_home_cells[-1]
+        markets = cells("M")
+        if len(markets) > 1:
+            raise ValueError("a layout has at most one market station (M)")
+        layout.market_cell = markets[0] if markets else layout._free_corner()
         layout.validate()
         return layout
+
+    def _free_corner(self) -> Cell:
+        """The bottom-right floor cell that is no door, slot, start cell or charger."""
+        taken = set(
+            self.inbound_door_cells
+            + self.outbound_door_cells
+            + self.staging_cells
+            + self.forklift_home_cells
+            + [getattr(self, "charger_cell", (-1, -1))]
+        )
+        floor = [
+            (x, y)
+            for y in range(self.height)
+            for x in range(self.width)
+            if self.walkable[y][x] and (x, y) not in taken
+        ]
+        if not floor:
+            return (0, 0)  # validate() reports what is missing
+        return max(floor, key=lambda c: (c[1], c[0]))
 
     def to_rows(self) -> list[str]:
         marks = {}
@@ -91,6 +116,7 @@ class TerminalLayout:
             ("S", self.staging_cells),
             ("F", self.forklift_home_cells),
             ("C", [self.charger_cell] if self.charger_cell not in self.forklift_home_cells else []),
+            ("M", [self.market_cell] if self.market_cell != self._free_corner() else []),
         ):
             for cell in group:
                 marks.setdefault(cell, char)

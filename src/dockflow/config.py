@@ -51,6 +51,13 @@ class ScenarioConfig:
     repair_cost: int = 35  # credits; repairs and charges a broken forklift
     door_repair_cost: int = 25  # credits
     credits_per_pallet: int = 1  # earned for each pallet loaded on time
+    # Market station (needs events_enabled: credits are the currency).
+    speed_upgrade_cost: int = 60
+    speed_upgrade_pct: int = 20  # faster driving for every forklift
+    extra_forklift_cost: int = 100
+    max_extra_forklifts: int = 2
+    battery_upgrade_cost: int = 50
+    battery_upgrade_pct: int = 50  # longer battery life for every forklift
 
     def __post_init__(self) -> None:
         positive = {
@@ -83,7 +90,18 @@ class ScenarioConfig:
             )
         if self.door_jam_max_s < self.door_jam_min_s:
             raise ValueError("door_jam_max_s must be >= door_jam_min_s")
-        for name in ("charge_cost", "repair_cost", "door_repair_cost", "credits_per_pallet"):
+        for name in (
+            "charge_cost",
+            "repair_cost",
+            "door_repair_cost",
+            "credits_per_pallet",
+            "speed_upgrade_cost",
+            "speed_upgrade_pct",
+            "extra_forklift_cost",
+            "max_extra_forklifts",
+            "battery_upgrade_cost",
+            "battery_upgrade_pct",
+        ):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must be >= 0, got {getattr(self, name)}")
         if self.handling_time_s < 0:
