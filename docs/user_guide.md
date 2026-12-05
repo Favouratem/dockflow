@@ -10,9 +10,11 @@
 ## First time? Play the tutorial
 
 Press **T** in the menu (or click **Tutorial**). A guided Easy shift walks you through every part
-of the game in 14 short steps: the clock and speed, the yard, docking a truck, unloading and
+of the game in 19 short steps: the clock and speed, the yard, docking a truck, unloading and
 staging, forklifts, the forklift rule, outbound trucks and deadlines, directing a forklift,
-automatic doors, the dashboard, and how you win. A yellow frame shows where to look; the panel at
+credits, batteries, the charging station, breakdowns, jammed doors, automatic doors, the
+dashboard, and how you win. You start the tutorial with 100 credits; random events begin only
+after the guided steps. A yellow frame shows where to look; the panel at
 the bottom right says what to do. Steps you only read stop the clock; press Enter or Next to go
 on. Tab skips the rest. After the last step you finish the shift yourself. The tutorial shift is
 graded but does not enter the high scores.
@@ -67,6 +69,31 @@ Esc quits. You can also click the arrows and buttons.
 
 Click a truck in the yard, then a free IN door (free doors pulse). Tip: dock a truck at the IN
 door above the route most of its pallets go to; that is what the greedy strategy does.
+
+### Random events, batteries and the charging station
+
+With **Random events: on** in the menu (the default), the shift does not run smoothly:
+
+| What happens | What you see | What you can do |
+| --- | --- | --- |
+| A door jams (about once an hour, 10–30 min) | Red door with a cross and a `JAMMED mm:ss` countdown | Wait, or click the door to repair it at once (25 credits). No truck docks at a jammed IN door; unloading stops at it; forklifts wait at a jammed outbound door |
+| A forklift breaks down (about every 90 min) | Red cross over the forklift | It repairs itself after 45 min, or send it to the charger (35 credits: repair and full charge) |
+| A battery runs flat | `0%` over the forklift | It restarts with a quarter charge after 45 min, or send it to the charger (20 credits) |
+
+A forklift that breaks down or runs flat puts its pallet back in staging (it is missed if staging
+is full). The bar under each forklift is its battery: green above 50 %, yellow above 20 %, red
+below. A full battery lasts about 90 minutes of work; the forklifts start at 100, 80, 60 and 40 %.
+
+**Charging station.** The green tile with a lightning bolt (CHARGER). Click a forklift, then the
+charger. You pay when you send it. It charges from empty to full in 10 minutes; two forklifts
+charge at once and others queue. A forklift carrying a pallet delivers it first (grey bolt), one on
+its way to a pallet leaves it for another forklift.
+
+**Credits.** You earn 1 credit for every pallet loaded on time and spend them only on the charger
+and door repairs. Credits show on the dashboard. You start a normal shift with 0, so plan ahead:
+send forklifts to charge before they run flat, while you can pay.
+
+With **Random events: off** there are no jams, breakdowns or batteries, as in the experiments.
 
 ### Directing a forklift (any mode)
 

@@ -56,6 +56,14 @@ def complete_step(t):
         t.handle_event(click(r.outbound_slot(t.sim.outbound_doors[1]).center))
     elif step.title == "Freeing a forklift":
         t.handle_event(key(pygame.K_f))
+    elif step.title == "The charging station":
+        t.handle_event(click(r.cell_rect(t.sim.forklifts[0].position).center))
+        t.handle_event(click(r.cell_rect(t.sim.charger_cell).center))
+    elif step.title == "Breakdowns":
+        t.handle_event(click(r.cell_rect(t.broken_forklift.position).center))
+        t.handle_event(click(r.cell_rect(t.sim.charger_cell).center))
+    elif step.title == "Jammed doors":
+        t.handle_event(click(r.inbound_slot(t.jammed_door).center))
     elif step.title == "Automatic doors":
         t.handle_event(key(pygame.K_a))
     for _ in range(3000):

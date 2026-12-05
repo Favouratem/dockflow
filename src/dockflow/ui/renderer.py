@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import pygame
 
 from dockflow.assets import AssetManager
-from dockflow.core.entities import DockDoor, Forklift, InboundTruck, OutboundTruck
+from dockflow.core.entities import DockDoor, Forklift, ForkliftState, InboundTruck, OutboundTruck
 from dockflow.core.simulation import Simulation
 from dockflow.pathfinding import Cell
 from dockflow.ui import theme
@@ -66,8 +66,13 @@ class Renderer:
         """What is under the mouse.
 
         ('truck', InboundTruck) for a yard card, ('forklift', Forklift), ('door', DockDoor) for
-        an inbound door and ('outbound', DockDoor) for an outbound door or its truck.
+        an inbound door, ('outbound', DockDoor) for an outbound door or its truck and
+        ('charger', None) for the charging station (checked first: forklifts park on it).
         """
+        if self.sim.config.events_enabled and self.cell_rect(self.sim.charger_cell).collidepoint(
+            pos
+        ):
+            return "charger", None
         for i, truck in enumerate(self.sim.yard[: self.visible_cards()]):
             if self.yard_card(i).collidepoint(pos):
                 return "truck", truck
@@ -93,6 +98,7 @@ class Renderer:
         self._header(surface, hud)
         self._floor(surface)
         self._staging(surface)
+        self._charger(surface)
         self._doors_and_trucks(surface, hud)
         self._forklifts(surface, hud)
         self._yard(surface, hud)
@@ -163,6 +169,8 @@ class Renderer:
                 pygame.draw.rect(surface, theme.PANEL_LIGHT, slot, 2, border_radius=6)
                 if hud.selected is not None:
                     pygame.draw.rect(surface, (255, pulse, 60), slot, 3, border_radius=6)
+            if door.is_jammed:
+                self._jammed(surface, door, slot)
             theme.text(
                 surface,
                 f"IN {door.id + 1}",
@@ -182,6 +190,8 @@ class Renderer:
             )
             if hud.selected_forklift is not None:
                 pygame.draw.rect(surface, (255, pulse, 60), slot, 3, border_radius=6)
+            if door.is_jammed:
+                self._jammed(surface, door, slot)
             truck = door.truck
             if isinstance(truck, OutboundTruck):
                 left = truck.deadline_s - self.sim.now
@@ -215,8 +225,54 @@ class Renderer:
                 theme.text(
                     surface, f"R{route + 1}", tag.center, 14, theme.TEXT_DARK, True, "center"
                 )
+            if self.sim.config.events_enabled:
+                self._forklift_status(surface, forklift, rect)
             if forklift is hud.selected_forklift:
                 pygame.draw.circle(surface, theme.HIGHLIGHT, rect.center, CELL // 2 + 3, 3)
+
+    def _forklift_status(
+        self, surface: pygame.Surface, forklift: Forklift, rect: pygame.Rect
+    ) -> None:
+        """Battery bar under the forklift; a red cross when broken, a bolt when charging."""
+        level = max(0.0, forklift.battery_s / self.sim.config.battery_capacity_s)
+        bar = pygame.Rect(rect.x + 3, rect.bottom - 4, CELL - 6, 4)
+        pygame.draw.rect(surface, theme.TEXT_DARK, bar)
+        colour = theme.GOOD if level > 0.5 else theme.ACCENT if level > 0.2 else theme.BAD
+        pygame.draw.rect(surface, colour, (bar.x, bar.y, int(bar.width * level), bar.height))
+        if forklift.state is ForkliftState.DOWN:
+            if forklift.broken:
+                pygame.draw.line(surface, theme.BAD, rect.topleft, rect.bottomright, 4)
+                pygame.draw.line(surface, theme.BAD, rect.topright, rect.bottomleft, 4)
+            else:
+                theme.text(surface, "0%", (rect.centerx, rect.y), 18, theme.BAD, True, "midbottom")
+        elif forklift.state in (ForkliftState.TO_CHARGER, ForkliftState.CHARGING):
+            theme.bolt(surface, (rect.right - 4, rect.y + 6), 8)
+        elif forklift.charge_requested:
+            theme.bolt(surface, (rect.right - 4, rect.y + 6), 8, theme.TEXT_DIM)
+
+    def _charger(self, surface: pygame.Surface) -> None:
+        if not self.sim.config.events_enabled:
+            return
+        rect = self.cell_rect(self.sim.charger_cell)
+        pygame.draw.rect(surface, (60, 170, 100), rect, border_radius=4)
+        pygame.draw.rect(surface, (30, 110, 60), rect, 2, border_radius=4)
+        theme.bolt(surface, rect.center, 13, theme.TEXT)
+        theme.text(
+            surface, "CHARGER", (rect.centerx, rect.y - 1), 16, theme.TEXT_DARK, True, "midbottom"
+        )
+
+    def _jammed(self, surface: pygame.Surface, door: DockDoor, slot: pygame.Rect) -> None:
+        """Red cross on the door cell and a countdown over its truck slot."""
+        assert door.jammed_until is not None
+        cell = self.cell_rect(door.position)
+        pygame.draw.rect(surface, theme.BAD, cell)
+        pygame.draw.line(surface, theme.TEXT, cell.topleft, cell.bottomright, 3)
+        pygame.draw.line(surface, theme.TEXT, cell.topright, cell.bottomleft, 3)
+        pygame.draw.rect(surface, theme.BAD, slot, 3, border_radius=6)
+        label = pygame.Rect(slot.x + 4, slot.centery - 10, slot.width - 8, 20)
+        pygame.draw.rect(surface, theme.BAD, label, border_radius=4)
+        left = theme.countdown(door.jammed_until - self.sim.now)
+        theme.text(surface, f"JAMMED {left}", label.center, 14, theme.TEXT, True, "center")
 
     def _yard(self, surface: pygame.Surface, hud: HudInfo) -> None:
         pygame.draw.rect(surface, theme.PANEL, YARD_RECT, border_radius=10)
@@ -293,6 +349,13 @@ class Renderer:
         colour = theme.GOOD if grade.won else theme.BAD
         theme.text(surface, label, (DASH_RECT.right - 90, y), 24, colour, anchor="topright")
         y += 34
+        if self.sim.config.events_enabled:
+            theme.text(surface, "Credits", (x, y), 26, theme.TEXT_DIM)
+            credits = f"{self.sim.credits}"
+            theme.text(
+                surface, credits, (DASH_RECT.right - 20, y), 28, theme.ACCENT, True, "topright"
+            )
+            y += 34
         y += 10
         pygame.draw.line(surface, theme.PANEL_LIGHT, (x, y), (DASH_RECT.right - 20, y), 2)
         y += 14
@@ -308,15 +371,19 @@ class Renderer:
             pygame.draw.rect(surface, theme.route_colour(route), box)
             theme.text(surface, f"R{route + 1}", (box.right + 6, y), 22)
         y += 36
+        cfg = self.sim.config
         help_lines = [
-            "Click a truck in the yard, then a free IN door",
-            "Click a forklift, then an outbound truck",
-            "  (click a selected forklift again to free it)",
-            "P pause  |  1 / 2 / 3 speed 1x / 2x / 4x",
-            "D next forklift rule  |  A manual / auto doors",
-            "F free all forklifts",
-            "R restart  |  Esc menu",
+            "Truck: click it, then a free IN door",
+            "Forklift: click it, then an outbound truck"
+            + (" or the charger" if cfg.events_enabled else ""),
+            "D forklift rule  |  A auto doors  |  F free forklifts",
+            "P pause  |  1 / 2 / 3 speed  |  R restart  |  Esc menu",
         ]
+        if cfg.events_enabled:
+            help_lines.append(
+                f"Charge {cfg.charge_cost} cr  |  forklift repair {cfg.repair_cost}  |  "
+                f"click jammed door: {cfg.door_repair_cost}"
+            )
         for line in help_lines:
             theme.text(surface, line, (x, y), 22, theme.TEXT_DIM)
             y += 26

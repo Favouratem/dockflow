@@ -90,6 +90,14 @@ def stars(
     return rect
 
 
+def bolt(surface: pygame.Surface, center: tuple[int, int], size: int, colour=ACCENT) -> None:
+    """A lightning bolt: the charging symbol."""
+    x, y = center
+    s = size / 10
+    points = [(1, -10), (-5, 1), (0, 1), (-2, 10), (5, -2), (0, -2), (3, -10)]
+    pygame.draw.polygon(surface, colour, [(x + px * s, y + py * s) for px, py in points])
+
+
 def clock_label(sim_seconds: int) -> str:
     """Simulated time as a wall-clock time on a shift that starts at 06:00."""
     minutes = sim_seconds // 60

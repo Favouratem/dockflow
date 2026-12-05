@@ -6,6 +6,8 @@ the tests.
 
 from __future__ import annotations
 
+import random
+
 from dockflow.config import ScenarioConfig
 from dockflow.core.arrivals import ArrivalGenerator
 from dockflow.core.entities import (
@@ -66,12 +68,23 @@ class Simulation:
 
         homes = self.layout.forklift_home_cells
         self.forklifts = [Forklift(i, homes[i % len(homes)]) for i in range(config.forklifts)]
+        if config.events_enabled:
+            # Staggered start levels, so the forklifts do not all need the charger at once.
+            for i, forklift in enumerate(self.forklifts):
+                forklift.battery_s = config.battery_capacity_s * (1.0 - 0.2 * (i % 4))
         self.arrivals = ArrivalGenerator(config)
         self.yard: list[InboundTruck] = []
         self.kpi = KpiTracker(config.shift_seconds, config.forklifts, config.cell_length_m)
         self._path_cache: dict[tuple[Cell, Cell], list[Cell]] = {}
         self.auto_doors = True  # False: only the player's requests dock trucks
         self._manual_requests: list[tuple[InboundTruck, DockDoor]] = []
+        # Random events use their own generator: arrivals are identical with events on or off.
+        self.random_events = config.events_enabled
+        self._event_rng = random.Random(config.seed * 7919 + 17)
+        self.credits = 0
+        self.credits_earned = 0
+        self.credits_spent = 0
+        self.notices: list[str] = []  # one-line news for the player, drained by the UI
         # Forklift id -> outbound route the player assigned it to; others follow dispatch_rule.
         self.forklift_routes: dict[int, int] = {}
 
@@ -92,6 +105,8 @@ class Simulation:
         if self.finished:
             return
         self._arrivals()
+        self._random_events()
+        self._recoveries()
         self._assign_doors()
         self._unload()
         self._dispatch()
@@ -106,7 +121,7 @@ class Simulation:
 
         Returns False (and queues nothing) when the truck is not waiting or the door is busy.
         """
-        if truck not in self.yard or not door.is_free or door.type is not DoorType.INBOUND:
+        if truck not in self.yard or not door.available or door.type is not DoorType.INBOUND:
             return False
         if any(t is truck or d is door for t, d in self._manual_requests):
             return False
@@ -130,6 +145,71 @@ class Simulation:
         self.forklift_routes[forklift.id] = route
         return True
 
+    # ----------------------------------------------------------------- charging and repairs
+
+    @property
+    def charger_cell(self) -> Cell:
+        return self.layout.charger_cell
+
+    def charge_price(self, forklift: Forklift) -> int:
+        """Credits for a visit to the charging station: a repair costs more than a charge."""
+        return self.config.repair_cost if forklift.broken else self.config.charge_cost
+
+    def send_to_charger(self, forklift: Forklift) -> bool:
+        """Pay for a charge (or repair) and send the forklift to the charging station.
+
+        A forklift carrying a pallet delivers it first; one on its way to a pallet leaves it.
+        Refused when events are off, the forklift is already going or charging, or the player
+        cannot pay.
+        """
+        if not self.config.events_enabled or forklift not in self.forklifts:
+            return False
+        if forklift.charge_requested or forklift.state in (
+            ForkliftState.TO_CHARGER,
+            ForkliftState.CHARGING,
+        ):
+            return False
+        price = self.charge_price(forklift)
+        if self.credits < price:
+            return False
+        self._spend(price)
+        if forklift.state is ForkliftState.TO_DROP:
+            forklift.charge_requested = True  # after this delivery
+        else:
+            if forklift.state is ForkliftState.TO_PICKUP:
+                forklift.reset()  # the claimed pallet is free for others again
+            self._go_to_charger(forklift)
+        return True
+
+    def repair_door(self, door: DockDoor) -> bool:
+        """Pay to unjam a door at once."""
+        if not door.is_jammed or self.credits < self.config.door_repair_cost:
+            return False
+        self._spend(self.config.door_repair_cost)
+        self._unjam(door)
+        return True
+
+    def jam_door(self, door: DockDoor, duration_s: int) -> None:
+        """Make a door fail to open (used by the random events, the tutorial and tests)."""
+        door.jammed_until = self.now + duration_s
+        inbound = door.type is DoorType.INBOUND
+        event = Event.INBOUND_DOOR_JAMMED if inbound else Event.OUTBOUND_DOOR_JAMMED
+        self.logger.log(self.now, event, door_id=door.id)
+        label = f"IN {door.id + 1}" if inbound else f"Outbound R{door.id + 1}"
+        self.notices.append(
+            f"{label} door jammed! Click it to repair ({self.config.door_repair_cost} cr)"
+        )
+
+    def break_forklift(self, forklift: Forklift) -> None:
+        """A breakdown (used by the random events, the tutorial and tests)."""
+        forklift.broken = True
+        self._stop(forklift)
+        self.logger.log(self.now, Event.FORKLIFT_BROKE_DOWN, forklift_id=forklift.id)
+        self.notices.append(
+            f"Forklift {forklift.id + 1} broke down! Send it to the charger "
+            f"({self.config.repair_cost} cr)"
+        )
+
     def live_kpis(self) -> dict[str, float]:
         """KPIs so far, for the dashboard (utilisation over the elapsed time, not the shift)."""
         elapsed = max(1, self.now)
@@ -142,6 +222,7 @@ class Simulation:
             "yard_queue": len(self.yard),
             "utilisation_pct": 100.0 * k.forklift_busy_s / (self.config.forklifts * elapsed),
             "score": 10 * k.loaded - 25 * k.missed - 0.1 * travel_m,
+            "credits": self.credits,
         }
 
     def grade(self) -> Grade:
@@ -228,12 +309,12 @@ class Simulation:
 
     def _assign_doors(self) -> None:
         for truck, door in self._manual_requests:
-            if truck in self.yard and door.is_free:
+            if truck in self.yard and door.available:
                 self._dock(truck, door)
         self._manual_requests.clear()
         if not self.auto_doors:
             return
-        free = [d for d in self.inbound_doors if d.is_free]
+        free = [d for d in self.inbound_doors if d.available]
         if not free or not self.yard:
             return
         for truck, door in self.door_strategy.assign(list(self.yard), free, self):
@@ -255,6 +336,8 @@ class Simulation:
             if not isinstance(truck, InboundTruck):
                 continue
             door.busy_s += 1
+            if door.is_jammed:
+                continue  # the door will not open: unloading waits
             truck.unload_timer = max(0, truck.unload_timer - 1)
             if truck.unload_timer == 0 and not truck.is_empty and self.staging.has_space:
                 pallet = truck.take_pallet()
@@ -275,6 +358,9 @@ class Simulation:
         for forklift in self.forklifts:
             if forklift.state is not ForkliftState.IDLE:
                 continue
+            if forklift.charge_requested:
+                self._go_to_charger(forklift)
+                continue
             candidates = self.staging.unclaimed()
             if not candidates:
                 return  # nothing left to claim for the other idle forklifts either
@@ -293,11 +379,34 @@ class Simulation:
             )
 
     def _move_forklifts(self) -> None:
+        charging = 0
         for forklift in self.forklifts:
-            if forklift.state is ForkliftState.IDLE:
+            if forklift.state in (ForkliftState.IDLE, ForkliftState.DOWN):
+                continue
+            if forklift.state is ForkliftState.TO_CHARGER:
+                if forklift.advance():
+                    forklift.state = ForkliftState.CHARGING
+                    # A repair takes a quarter of a full charge, even with a full battery.
+                    repair_s = self.config.charge_time_s // 4
+                    forklift.handling_left = repair_s if forklift.broken else 0
+                continue
+            if forklift.state is ForkliftState.CHARGING:
+                if charging < self.config.charger_slots:  # the others queue at the station
+                    charging += 1
+                    self._charge(forklift)
                 continue
             forklift.busy_s += 1
             self.kpi.forklift_busy_s += 1
+            if self.config.events_enabled:
+                forklift.battery_s -= 1
+                if forklift.flat:
+                    self._stop(forklift)
+                    self.logger.log(self.now, Event.FORKLIFT_BATTERY_EMPTY, forklift_id=forklift.id)
+                    self.notices.append(
+                        f"Forklift {forklift.id + 1} battery empty! Send it to the charger "
+                        f"({self.config.charge_cost} cr)"
+                    )
+                    continue
             if not forklift.advance():
                 continue
             if forklift.state is ForkliftState.TO_PICKUP:
@@ -315,10 +424,15 @@ class Simulation:
                     self.now, Event.PICKED, pallet_id=pallet.id, forklift_id=forklift.id
                 )
             else:
+                assert forklift.carried is not None
+                if self.outbound_doors[forklift.carried.route].is_jammed:
+                    continue  # waits at the jammed door, pallet on the forks
                 pallet = forklift.drop()
                 truck = self._outbound_truck(pallet.route)
                 truck.load(pallet, self.now)
                 self.kpi.loaded += 1
+                self.credits += self.config.credits_per_pallet
+                self.credits_earned += self.config.credits_per_pallet
                 self.logger.log(
                     self.now,
                     Event.LOADED,
@@ -352,3 +466,88 @@ class Simulation:
         pallet.claimed_by = None
         self.kpi.missed += 1
         self.logger.log(self.now, Event.PALLET_MISSED, pallet_id=pallet.id)
+
+    # ----------------------------------------------------------------- events and charging
+
+    def _random_events(self) -> None:
+        if not self.random_events:
+            return
+        rng, cfg = self._event_rng, self.config
+        if rng.random() < 1 / cfg.door_failure_mtbf_s:
+            doors = [d for d in self.inbound_doors + self.outbound_doors if not d.is_jammed]
+            if doors:
+                door = rng.choice(doors)
+                self.jam_door(door, rng.randint(cfg.door_jam_min_s, cfg.door_jam_max_s))
+        if rng.random() < 1 / cfg.forklift_failure_mtbf_s:
+            working = [
+                f
+                for f in self.forklifts
+                if f.state
+                not in (ForkliftState.DOWN, ForkliftState.TO_CHARGER, ForkliftState.CHARGING)
+            ]
+            if working:
+                self.break_forklift(rng.choice(working))
+
+    def _recoveries(self) -> None:
+        """Jammed doors and stopped forklifts fix themselves when their time is up."""
+        for door in self.inbound_doors + self.outbound_doors:
+            if door.jammed_until is not None and self.now >= door.jammed_until:
+                self._unjam(door)
+        for forklift in self.forklifts:
+            if (
+                forklift.state is ForkliftState.DOWN
+                and forklift.down_until is not None
+                and self.now >= forklift.down_until
+            ):
+                forklift.broken = False
+                forklift.battery_s = max(forklift.battery_s, 0.25 * self.config.battery_capacity_s)
+                forklift.down_until = None
+                forklift.state = ForkliftState.IDLE
+                self.notices.append(f"Forklift {forklift.id + 1} is back in service")
+
+    def _unjam(self, door: DockDoor) -> None:
+        door.jammed_until = None
+        inbound = door.type is DoorType.INBOUND
+        event = Event.INBOUND_DOOR_FIXED if inbound else Event.OUTBOUND_DOOR_FIXED
+        self.logger.log(self.now, event, door_id=door.id)
+
+    def _spend(self, credits: int) -> None:
+        self.credits -= credits
+        self.credits_spent += credits
+
+    def _stop(self, forklift: Forklift) -> None:
+        """Stop a forklift where it is; its pallet goes back to staging (missed if full)."""
+        pallet = forklift.carried
+        paid_charge = forklift.charge_requested
+        forklift.reset()
+        if pallet is not None:
+            pallet.claimed_by = None
+            if self.staging.has_space:
+                self.staging.add(pallet, self.now, near=forklift.position)
+            else:
+                self._miss(pallet)
+        forklift.state = ForkliftState.DOWN
+        forklift.down_until = self.now + self.config.forklift_self_repair_s
+        if paid_charge:  # already paid for the charger: towed there now
+            self._go_to_charger(forklift)
+
+    def _go_to_charger(self, forklift: Forklift) -> None:
+        forklift.charge_requested = False
+        forklift.down_until = None
+        forklift.path = self.path(forklift.position, self.charger_cell)[1:]
+        forklift.handling_left = 0
+        forklift.state = ForkliftState.TO_CHARGER
+        self.logger.log(self.now, Event.FORKLIFT_TO_CHARGER, forklift_id=forklift.id)
+
+    def _charge(self, forklift: Forklift) -> None:
+        capacity = self.config.battery_capacity_s
+        forklift.battery_s = min(
+            capacity, forklift.battery_s + capacity / self.config.charge_time_s
+        )
+        if forklift.handling_left > 0:
+            forklift.handling_left -= 1
+        if forklift.battery_s >= capacity and forklift.handling_left == 0:
+            forklift.broken = False
+            forklift.state = ForkliftState.IDLE
+            self.logger.log(self.now, Event.FORKLIFT_CHARGED, forklift_id=forklift.id)
+            self.notices.append(f"Forklift {forklift.id + 1} is charged and back to work")

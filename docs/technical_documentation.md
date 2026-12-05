@@ -194,7 +194,7 @@ then calls the state's `update()` and `draw()`. States follow the State pattern
 | --- | --- | --- |
 | Menu | Difficulty, door control (manual / fcfs / greedy / hungarian), forklift rule | Playing, Results (high scores), Settings, quit |
 | Playing | Runs `speed x 2` simulation steps per frame; clicks dock trucks and assign forklifts to outbound trucks; shows the live grade; keys change speed, rule, door mode | Paused, Results (shift end), Menu |
-| Tutorial | A PlayingState (Easy, manual doors, FIFO, seed 7) with 14 `Step`s on top: each highlights an area and waits for Enter or for its `done` check; reading steps do not step the simulation. Results are graded but not recorded | Paused, Results, Menu |
+| Tutorial | A PlayingState (Easy, manual doors, FIFO, seed 7) with 19 `Step`s on top (two of them stage a breakdown and a jam through their `enter` hook): each highlights an area and waits for Enter or for its `done` check; reading steps do not step the simulation. Results are graded but not recorded | Paused, Results, Menu |
 | Paused | Draws the frozen shift under a veil; runs zero steps | Playing, Menu |
 | Results | KPIs, high-score rank, top-10 table | Menu |
 | Settings | Sound, volume, start speed, player name; saved on leaving | Menu |
@@ -241,3 +241,27 @@ closes a loophole: undocked trucks never unload, so they would not lower the on-
 `Simulation.grade()` uses the official on-time rate once the shift is over and, during the shift,
 only pallets already decided (loaded or missed). The thresholds were set from the 1,080-run
 experiment so that automatic play earns 2–3 stars on Easy and Normal and Rush hour stays hard.
+
+## Random events, batteries and charging
+
+Off unless `ScenarioConfig.events_enabled` (the game's menu switch); every number is a config field.
+
+* **Events.** `Simulation._random_events` draws from its own `random.Random`, seeded from the
+  scenario seed, once per second: a door jam with probability `1 / door_failure_mtbf_s` (a random
+  door, for `door_jam_min_s`..`door_jam_max_s`) and a breakdown with `1 / forklift_failure_mtbf_s`.
+  Arrivals use their own generator, so the trucks are identical with events on or off.
+* **Doors.** `DockDoor.jammed_until`; `available` (free and not jammed) replaces `is_free` for
+  docking. A jammed inbound door pauses unloading; at a jammed outbound door the forklift waits.
+* **Forklifts.** New states `TO_CHARGER`, `CHARGING` and `DOWN`. `battery_s` drains one per working
+  second. `_stop` (breakdown or flat battery) returns a carried pallet to staging (missed if full)
+  and releases a claimed one. `DOWN` recovers after `forklift_self_repair_s`.
+* **Charger.** `TerminalLayout.charger_cell` (`C` in a layout, else the last `F` cell).
+  `send_to_charger` charges `charge_cost`, or `repair_cost` when broken; a forklift carrying a pallet
+  delivers it first (`charge_requested`). `charger_slots` forklifts charge at once; a repair takes at
+  least a quarter of `charge_time_s`.
+* **Credits.** `credits_per_pallet` per pallet loaded; `repair_door` and `send_to_charger` spend them.
+* **Player feedback.** `Simulation.notices` holds one-line news that `PlayingState` shows; new
+  `Event` types (`*_DOOR_JAMMED`, `*_DOOR_FIXED`, `FORKLIFT_BROKE_DOWN`, `FORKLIFT_BATTERY_EMPTY`,
+  `FORKLIFT_TO_CHARGER`, `FORKLIFT_CHARGED`) go to the game's event log.
+* **Experiments.** `events_enabled` defaults to False, so `data/results/runs.csv` still reproduces
+  exactly (checked by re-running sampled rows).

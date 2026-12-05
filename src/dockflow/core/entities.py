@@ -96,10 +96,20 @@ class DockDoor:
     position: Cell
     truck: Truck | None = None
     busy_s: int = 0
+    jammed_until: int | None = None  # a random event: the door will not open until then
 
     @property
     def is_free(self) -> bool:
         return self.truck is None
+
+    @property
+    def is_jammed(self) -> bool:
+        return self.jammed_until is not None
+
+    @property
+    def available(self) -> bool:
+        """Free and working: a truck can dock here."""
+        return self.truck is None and self.jammed_until is None
 
     def dock(self, truck: Truck) -> None:
         if self.truck is not None:
@@ -119,6 +129,9 @@ class ForkliftState(Enum):
     IDLE = auto()
     TO_PICKUP = auto()
     TO_DROP = auto()
+    TO_CHARGER = auto()  # driving (or towed) to the charging station
+    CHARGING = auto()  # at the station: charging, and repaired if it was broken
+    DOWN = auto()  # broken down or battery empty: stopped where it is
 
 
 @dataclass(eq=False)
@@ -134,6 +147,14 @@ class Forklift:
     cells_travelled: int = 0
     busy_s: int = 0
     handling_left: int = 0
+    battery_s: float = float("inf")  # seconds of work left; infinite when batteries are off
+    broken: bool = False
+    down_until: int | None = None  # when a DOWN forklift recovers on its own
+    charge_requested: bool = False  # go to the charger once the current delivery is done
+
+    @property
+    def flat(self) -> bool:
+        return self.battery_s <= 0
 
     def assign(self, pallet: Pallet, path: list[Cell], handling_s: int = 0) -> None:
         """Send an idle forklift to fetch a staged pallet along path (current cell first).

@@ -15,7 +15,7 @@ _VOLUMES = [f"{v}%" for v in range(0, 101, 10)]
 class SettingsState(GameState):
     name = "settings"
 
-    def __init__(self, app, menu_choices: tuple[int, int, int] = (1, 0, 0)) -> None:
+    def __init__(self, app, menu_choices: tuple[int, ...] = (1, 0, 0)) -> None:
         super().__init__(app)
         self.menu_choices = menu_choices
         s = app.settings
