@@ -2,7 +2,7 @@
 
 Executed at every milestone and before submission. M3 status: the automated tests in
 `tests/test_ui.py` cover the same cases with SDL's dummy driver; the manual run of this table
-by a team member is still to be done. Bugs found become GitHub issues linked to the case ID.
+is still to be done. Bugs found become GitHub issues linked to the case ID.
 
 | ID | Case | Preconditions | Steps | Expected result | Actual result | Pass/fail | Tester | Date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

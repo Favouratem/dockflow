@@ -140,6 +140,17 @@ Other floor plans: `python -m dockflow --headless --layout data/layouts/split_ha
 | [docs/user_stories.md](docs/user_stories.md) | Requirements and where they were met |
 | [docs/test_protocol.md](docs/test_protocol.md) | Manual test cases |
 | [docs/submission_checklist.md](docs/submission_checklist.md) | Final review before submission |
+| [docs/ai_usage.md](docs/ai_usage.md) | How AI helped, mainly in debugging, and how it was checked |
+| [docs/references.md](docs/references.md) | Online documentation for the tools and algorithms used |
+
+## How AI was used
+
+AI assistants (Claude and ChatGPT) helped with testing and debugging: explaining
+failures, suggesting possible causes, turning rules that must always hold into
+tests, and play-testing the game more than 2,400 times to bring out bugs and
+visual artifacts. Every suggestion was checked against the automated tests
+before it was kept; no AI output was merged untested. The full account, with debugging case studies, is in
+[docs/ai_usage.md](docs/ai_usage.md).
 
 ## Test
 
@@ -197,5 +208,6 @@ way round.
 
 ## Contributing
 
-One GitHub issue per user story, one feature branch and pull request per issue, reviewed by a
-second team member. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
+DockFlow is a one-person project by Favour Atem. Each user story has one GitHub issue, one
+feature branch and one pull request, which passes CI and a self-review checklist before it is
+merged. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
