@@ -35,7 +35,7 @@ The game and the runner drive the same `Simulation`; only the core talks to the 
 the logger; the analysis reads nothing but CSV files. `core/` and `strategies/` never import
 Pygame (checked by `tests/test_architecture.py`).
 
-## 1. Architecture (member A)
+## 1. Architecture
 
 ### Class diagram
 
@@ -157,7 +157,7 @@ M1 modelling decisions:
 - On-time rate = loaded pallets ÷ unloaded pallets. (The evaluation shows this flatters rules that
   unload less; see docs/evaluation.md.)
 
-## 2. Algorithms (member B)
+## 2. Algorithms
 
 Strategies receive a narrow `DecisionContext` (`now`, `distance`, `cell_of`, `drop_cell`,
 `door_cost`, `handling_time_s`) instead of the whole simulation, so tests use a small fake.
@@ -184,7 +184,7 @@ pallets skipped).
 
 The measured effect of each strategy is in [evaluation.md](evaluation.md).
 
-## 3. User interface (member C)
+## 3. User interface
 
 `ui/app.py` runs the 60 fps loop: it reads pygame events, passes them to the current state,
 then calls the state's `update()` and `draw()`. States follow the State pattern
@@ -213,7 +213,7 @@ drains each frame.
 | Repeated restarts | Restart builds a new `Simulation` from the config; no global state. The font cache is cleared on every `pygame.init()` and `pygame.quit()`. |
 | Termination | Window close, Esc on the menu and Ctrl+C all go through `App.shutdown()`: it closes the game's event log, saves settings and calls `pygame.quit()`; it is safe to call twice. |
 
-## 4. Data and evaluation (member D)
+## 4. Data and evaluation
 
 | Output | Written by | One row per | Columns |
 | --- | --- | --- | --- |

@@ -15,9 +15,9 @@ Tick each item in the final review before zipping.
 | User stories / requirements | `docs/user_stories.md` | [x] |
 | Technical documentation | `docs/technical_documentation.md` | [x] |
 | User guide | `docs/user_guide.md` | [x] |
-| Reflection on limitations and improvements | `docs/reflection.md` | [ ] Part 2 by each member |
-| Manual test protocol executed | `docs/test_protocol.md` | [ ] run by a team member, results filled in |
-| Contributions visible | `CONTRIBUTORS.md`, pull requests, `docs/meetings/` | [ ] names and summaries |
+| Reflection on limitations and improvements | `docs/reflection.md` | [ ] Part 2 written for all four packages |
+| Manual test protocol executed | `docs/test_protocol.md` | [ ] run once, results filled in |
+| Work visible | `CONTRIBUTORS.md`, pull requests, `docs/meetings/` | [ ] progress notes in `docs/meetings/` |
 | Clean submission folder | `.gitignore`; no `output/`, caches, venvs or IDE files | [ ] check before zipping |
 
 Before zipping:
