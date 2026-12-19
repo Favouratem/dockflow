@@ -141,6 +141,7 @@ Other floor plans: `python -m dockflow --headless --layout data/layouts/split_ha
 | [docs/test_protocol.md](docs/test_protocol.md) | Manual test cases |
 | [docs/submission_checklist.md](docs/submission_checklist.md) | Final review before submission |
 | [docs/ai_usage.md](docs/ai_usage.md) | How AI helped, mainly in debugging, and how it was checked |
+| [docs/references.md](docs/references.md) | Online documentation for the tools and algorithms used |
 
 ## How AI was used
 
